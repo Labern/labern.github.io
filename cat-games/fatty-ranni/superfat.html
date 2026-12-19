@@ -36,12 +36,12 @@ const PAL={
 };
 const OUT=mix(PAL.base,'#05030a',.82);          // Nine Lives outline rule
 const M={FUR:1,WHITE:2,BUFF:3,TAN:4,PAW:5,IEAR:6,EYE:7,EYED:8,PUP:9,LID:10,NOSE:11,NOSED:12,MOUTH:13,TONGUE:14,SPARK:15,STRIPE:16,STRIPE2:17,COL:18,MAW:19,WHITES:20,LINE:21};
-const FLAT=new Set([22,M.EYE,M.EYED,M.PUP,M.LID,M.NOSE,M.NOSED,M.MOUTH,M.TONGUE,M.SPARK,M.COL,M.MAW,M.LINE]);
-const MATC={[M.FUR]:PAL.base,[M.WHITE]:PAL.white,[M.WHITES]:PAL.whiteS,[M.BUFF]:PAL.buff,[M.TAN]:PAL.tan,[M.PAW]:PAL.paw,[M.IEAR]:PAL.iear,[M.EYE]:PAL.eye,[M.EYED]:PAL.eyeD,[M.PUP]:PAL.pup,[M.LID]:OUT,
+const FLAT=new Set([23,24,22,M.EYE,M.EYED,M.PUP,M.LID,M.NOSE,M.NOSED,M.MOUTH,M.TONGUE,M.SPARK,M.COL,M.MAW,M.LINE]);
+const MATC={[M.FUR]:PAL.base,[M.WHITE]:PAL.white,[M.WHITES]:PAL.whiteS,[M.BUFF]:PAL.buff,[M.TAN]:PAL.tan,[M.PAW]:PAL.paw,[M.IEAR]:PAL.iear,[M.EYE]:PAL.eye,[M.EYED]:PAL.eyeD,[M.PUP]:PAL.pup,[M.LID]:'#2e2016',
   [M.NOSE]:PAL.nose,[M.NOSED]:PAL.noseD,[M.MOUTH]:PAL.mouth,[M.TONGUE]:PAL.tongue,[M.SPARK]:PAL.spark,[M.STRIPE]:PAL.stripe,[M.STRIPE2]:PAL.stripe2,[M.MAW]:PAL.maw,[M.LINE]:mix(PAL.base,'#05030a',.62)};
-MATC[22]=mix(PAL.white,PAL.mouth,.5);
+MATC[22]=mix(PAL.white,PAL.mouth,.5);MATC[23]='#ee96a6';MATC[24]='#e07a90';
 // template chars -> material
-const TCH={c:22,s:M.STRIPE,S:M.STRIPE2,k:M.LID,e:M.EYE,E:M.EYED,p:M.PUP,h:M.SPARK,t:M.TAN,w:M.WHITE,W:M.WHITES,n:M.NOSE,N:M.NOSED,m:M.MOUTH,o:M.TONGUE,r:M.MAW,f:M.FUR,b:M.BUFF,i:M.IEAR,a:M.PAW,l:M.LINE};
+const TCH={B:23,P:24,c:22,s:M.STRIPE,S:M.STRIPE2,k:M.LID,e:M.EYE,E:M.EYED,p:M.PUP,h:M.SPARK,t:M.TAN,w:M.WHITE,W:M.WHITES,n:M.NOSE,N:M.NOSED,m:M.MOUTH,o:M.TONGUE,r:M.MAW,f:M.FUR,b:M.BUFF,i:M.IEAR,a:M.PAW,l:M.LINE};
 
 // ================= PIXEL GRID =================
 function Grid(w,h){
@@ -76,7 +76,7 @@ function tone(c,t,st){if(!t)return c;if(st.hue){return t>0?mix(c,WARM,t*1.05):mi
 function render(g,st){
   const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data,col=new Array(w*h);
   for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,m=g.m[i];if(!m)continue;const P=g.parts[g.p[i]]||{};
-    let c=m===M.COL?g.c[i]:MATC[m];
+    let c=m===M.COL?g.c[i]:(st.pal&&st.pal[m])||MATC[m];
     let roll=0;
     if((m===M.FUR||m===M.BUFF)&&P.rolls){for(const [rx0,ry0,rrx,rry] of P.rolls){const ux=(xx+.5-rx0)/rrx,uy=(y+.5-ry0)/rry;if(uy<.15)continue;const d=Math.sqrt(ux*ux+uy*uy),e=(d-1)*Math.min(rrx,rry);if(e>-.8&&e<.45){roll=1;break}if(e>=.45&&e<1.5){roll=2;break}}}
     if(m===M.FUR&&P.pat){const s=P.pat(xx+.5,y+.5,g.s[i]);if(s===1)c=PAL.stripe;else if(s===2)c=PAL.stripe2;else if(s===3)c=mix(PAL.base,PAL.stripe,.45);else if(s===4)c=PAL.tan}
@@ -238,7 +238,8 @@ function buildFront(V,st){
   const ea=S.ear,eMood=mood==='grumpy'?1:mood==='ecstatic'?-1:0;
   for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k]});
     let tx=ea[4],ty=ea[5];if(eMood===1){tx=ea[4]-2.8;ty=ea[5]+3.4}if(eMood===-1){ty-=.7}
-    g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+ty*k,M.FUR,p);
+    if(V.roundEars){const rty=ty+1.3;g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+rty*k,M.FUR,p);g.ell(hx+sd*lerp(tx,lerp(ea[0],ea[2],.5),.22)*k,hy+(rty+1.1)*k,1.7*k,1.5*k,M.FUR,p)}
+    else g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+ty*k,M.FUR,p);
     const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+lerp(iy,ty,.15)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+lerp(ea[3],ty,.28)*k,hx+sd*lerp(ix,tx,.78)*k,hy+lerp(iy,ty,.78)*k,M.IEAR,p)}
   // body mound + floor spread
   const mf=E(D.mound);const pMo=g.part({form:[mf[0],mf[1]+2*k,mf[2]*1.05,mf[3]*1.1],ground:GY,pat:patHoop(mf[0],mf[1],mf[2],mf[3],k,11,.46,V.hoopSag||.9)});
@@ -257,12 +258,14 @@ function buildFront(V,st){
     g.tube([[lx,Y(D.fleg[1])],[lx,Y(-1.6)]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,p,{maxY});
     const pf=[X(sd*D.fpaw[0]),Y(D.fpaw[1]),D.fpaw[2]*k,D.fpaw[3]*k];const pp=g.part({line:V.lines,form:pf,ground:GY});g.ell(...pf,M.PAW,pp,{maxY})}
   if(S.bellyFront)drawBelly();
+  if(V.beans)for(const sd of [-1,1]){const px=Math.floor(X(sd*(D.fpaw[0]+.2))),pp=g.part({ring:true,line:true});
+    g.tpl([".aaa.","aaaaa","PaPaP","aPPPa"],px,GY-4,2,0,{part:pp,any:true})}
   // bib (white throat)
   const bb=E(D.bib);const pB=g.part({form:[bb[0],bb[1]+bb[3]*.4,bb[2],bb[3]],noline:true});g.ell(bb[0],bb[1],bb[2],bb[3]*1.25,M.WHITE,pB);
   // head + jowls
   const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:V.lines});
   g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
-  stampFace(g,V.face||FACE1,Math.floor(hx),Math.floor(hy),st.blink?(mood==='deadpan'?'blink':mood):mood,pH);
+  const FF=V.face||FACE1;stampFace(g,FF,Math.floor(hx),Math.floor(hy),st.blink?((FF.moods&&FF.moods.blink)||mood==='deadpan'?'blink':mood):mood,pH);
   if(st.crown!==false)putCrown(g,V,hx,hy,pH);
   return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy),hb:Math.ceil(hy+(D.head[3]+D.cheek[1]*.6)*k),hw:Math.ceil((D.cheek[0]+D.cheek[2]+2.2)*k)};
 }
@@ -294,7 +297,8 @@ function buildSide(V,st){
     g.tri(hx+lerp(e[0],e[2],.3)*k,hy+lerp(e[1],e[3],.3)*k,hx+lerp(e[0],e[2],.75)*k,hy+lerp(e[1],e[3],.75)*k,hx+lerp(lerp(e[0],e[2],.5),e[4],.7)*k,hy+lerp(lerp(e[1],e[3],.5),e[5],.7)*k,M.IEAR,pp)}
   const pH=g.part({form:[hx,hy,D.head[2]*k,D.head[3]*k],line:V.lines});
   g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);g.ell(hx+D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
-  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes[st.blink?'closed':'half'],Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes[st.blink?'closed':(V.sideEye||'half')],Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  if(V.sideExtra)for(const [rows,c0,r0,any] of V.sideExtra)g.tpl(rows,Math.floor(hx)+c0,Math.floor(hy)+r0,0,0,{part:pH,any:!!any});
   if(st.crown)putCrown(g,V,hx,hy,pH,SF.crownDx||0);
   return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)};
 }
@@ -326,6 +330,7 @@ function buildFlop(V,st){
   const pH=g.part({form:[hx,hy,5*k,4.4*k],line:V.lines,ground:GY});
   g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
   const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes[st.blink?'closed':'half'],Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  if(V.sideExtra)for(const [rows,c0,r0,any] of V.sideExtra)g.tpl(rows,Math.floor(hx)+c0,Math.floor(hy)+r0,0,0,{part:pH,any:!!any});
   if(st.crown){const C=V.crown||CROWNS.nl,cw=C.r[0].length,ch=C.r.length;const pC=g.part({});const cx0=Math.floor(hx+2*k),cy0=Math.floor(hy-4.2*k)-ch+2;
     C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(cx0+i+Math.floor(j*.5),cy0+j,C.c[c],pC)}})}
   return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh};
