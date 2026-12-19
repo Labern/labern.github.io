@@ -2,8 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* PARADOXICA audio guard: suspend all WebAudio cleanly when the app closes/backgrounds (no noise) */
+(function(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const L=[];
+function P(a){const c=a!==undefined?new AC(a):new AC();L.push(c);return c}
+P.prototype=AC.prototype;try{Object.setPrototypeOf(P,AC)}catch(e){}
+window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P;
+let off=false;
+window.__audioHide=function(){if(off)return;off=true;for(const c of L){c.__was=c.state==='running';try{c.suspend()}catch(e){}}};
+window.__audioShow=function(){if(!off)return;off=false;for(const c of L){if(c.__was)try{c.resume()}catch(e){}}};
+document.addEventListener('visibilitychange',()=>document.hidden?__audioHide():__audioShow());
+addEventListener('pagehide',()=>__audioHide());addEventListener('pageshow',()=>{if(!document.hidden)__audioShow()});
+})();</script>
+
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="NINE LIVES"><meta name="application-name" content="NINE LIVES"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="NINE LIVES"><meta name="application-name" content="NINE LIVES"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
 
 <meta name="theme-color" content="#07040d">
 <title>Nine Lives</title>
@@ -225,6 +238,10 @@ function parse(str){const tk=str.trim().split(/\s+/),ev=[];tk.forEach((t,i)=>{if
 const hz=m=>440*2**((m-69)/12);
 const rep=(s,n)=>Array(n).fill(s).join(' ');
 const TRACKS={
+ intro:{bpm:72,drum:'k.k.............',lt:'triangle',at:'triangle',
+  lead:parse(`F#5 . . . E5 . D5 . . . . . A4 . . .  B4 . . . D5 . F#5 . . . E5 . . . . .  G5 . . . F#5 . D5 . . . B4 . . . . .  A4 . . . C#5 . E5 . . . . . . . . .`),
+  bass:parse(`D2 . . . . . . . A2 . . . . . . .  B1 . . . . . . . F#2 . . . . . . .  G1 . . . . . . . D2 . . . . . . .  A1 . . . . . . . E2 . . . . . . .`),
+  arp:['F#4 A4 C#5','D4 F#4 A4','B3 D4 F#4','C#4 E4 G4']},
  title:{bpm:112,drum:'k.hhs.hkk.hhs.hh',lt:'square',
   lead:parse(`D5 . F5 A5 . C6 . A5 G5 . F5 . E5 . D5 .  F5 . A5 C6 . E6 . D6 C6 . A5 . G5 . . .  A#4 . D5 F5 . A5 . G5 F5 . D5 . F5 . G5 .  A4 . C#5 E5 . A5 . G5 E5 . C#5 . A4 . . .`),
   bass:parse(`D2 . D3 . D2 . D3 D2 . D2 D3 . D2 . C3 .  F2 . F3 . F2 . F3 F2 . F2 F3 . F2 . E3 .  A#1 . A#2 . A#1 . A#2 A#1 . A#1 A#2 . A#1 . C3 .  A1 . A2 . A1 . A2 A1 . A1 A2 . C#3 . E3 .`),
@@ -263,6 +280,7 @@ function schedMusic(){
     musT+=sd;musStep++;
   }
 }
+addEventListener('paradoxica:done',()=>{audioInit();if(!mus&&!AM.on&&phase==='title')playMusic('title')});
 ['pointerup','touchend','click','keydown'].forEach(ev=>addEventListener(ev,()=>{audioInit();if(AC&&!mus&&!AM.on)playMusic(phase==='shrine'?'shrine':'title')},{passive:true,capture:true}));
 document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend().catch(()=>{});else AC.resume().catch(()=>{})});
 function setMus(v){musOn=v;if(musG)musG.gain.value=v?.32:0;saveAudio()}
@@ -2302,7 +2320,7 @@ function drawShrineIn(){
   rect(0,0,W,20,'#000');rect(0,H-20,W,20,'#000');
 }
 function drawIntro(){
-  const t=pt;if(!introFx.init){introFx.init=1;introFW=[];playMusic(null)}
+  const t=pt;if(!introFx.init){introFx.init=1;introFW=[];playMusic('intro')}
   rect(0,0,W,H,'#000');
   if(t<INT.cut){
     drawPOV();rect(0,0,W,H,'rgba(0,0,0,'+(0.85-0.75*smooth((t-INT.pull[0])/(INT.pull[1]-INT.pull[0])))+')');
@@ -2932,38 +2950,29 @@ setInterval(amTick,25);
 requestAnimationFrame(frame);
 }
 </script>
-<script>/* PARADOXICA pixel splash + iOS app shell (shared) */
+<script>/* PARADOXICA splash v2: the company mark (★★★★★ × PARADOX), pixelated, white on black */
 (function(){
-try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-const F={P:['11110','10001','10001','11110','10000','10000','10000'],A:['01110','10001','10001','11111','10001','10001','10001'],R:['11110','10001','10001','11110','10100','10010','10001'],D:['11110','10001','10001','10001','10001','10001','11110'],O:['01110','10001','10001','10001','10001','10001','01110'],X:['10001','10001','01010','00100','01010','10001','10001'],I:['111','010','010','010','010','010','111'],C:['01111','10000','10000','10000','10000','10000','01111']};
-const WORD='PARADOXICA',B=2;const bits=[];let cx=0;
-for(const ch of WORD){const g=F[ch];for(let r=0;r<7;r++)for(let c=0;c<g[r].length;c++)if(g[r][c]==='1')bits.push({x:cx+c,y:r,x2:ch==='X',d:Math.random()*.45});cx+=g[0].length+1}
-const GW=(cx-1)*B,GH=7*B;
+const SVG="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"420 488 1080 112\" fill=\"#fff\" role=\"img\" aria-label=\"\u2605\u2605\u2605\u2605\u2605 \u00d7 PARADOX\"><defs><path id=\"font_2_722\" d=\"M.5 .8593445 .3829956 .49899293H.01399231L.31098939 .2757721 .19699097-.078567508 .5 .14064026 .8019867-.078567508 .68899539 .2757721 .9850006 .49899293H.6159973L.5 .8593445Z\"/><path id=\"font_4_1\" d=\"M.07998657 .13085938 .23399353 .28585816 .3880005 .13085938 .43598939 .17884827 .28199769 .33285523 .43598939 .48684693 .3880005 .5348511 .23399353 .3798523 .07998657 .5348511 .032989503 .48684693 .18699646 .33285523 .032989503 .17884827 .07998657 .13085938Z\"/><path id=\"font_6_8\" d=\"M.04899597 0H.24398804V.0019989014C.21099854 .0640564 .20399475 .098098758 .20399475 .18118286V.30030824H.269989C.46499635 .30030824 .56799319 .3973236 .56799319 .530365 .56799319 .63739016 .5029907 .7324219 .2849884 .7324219H.04899597V.7304077C.08099365 .66841128 .08898926 .6343994 .08898926 .55137637V.18118286C.08898926 .099090579 .08099365 .0640564 .04899597 .0019989014V0M.2679901 .7124176C.36999513 .7124176 .45199586 .6734009 .45199586 .5283661 .45199586 .42134095 .39898683 .3203125 .2659912 .3203125H.20399475V.7104187C.23599243 .7124176 .2539978 .7124176 .2679901 .7124176Z\"/><path id=\"font_6_26\" d=\"M.3789978 .29589845H.1599884L.269989 .5851135 .3789978 .29589845M.1329956 .0019989014C.11199951 .034973146 .085998538 .10295105 .1309967 .21990967L.1519928 .27589417H.3869934L.42799378 .16792298C.45599366 .09396362 .45599366 .030975342 .43899537 .0019989014V0H.6380005V.0019989014C.6029968 .037979127 .5799866 .07595825 .5469971 .16293335L.32798768 .7402344H.30799867L.09298706 .17393494C.06399536 .096954349 .04598999 .051971437-.0020141602 .0019989014V0H.1329956V.0019989014Z\"/><path id=\"font_6_9\" d=\"M.28199769 .7124176C.4039917 .7124176 .43998719 .64933779 .43998719 .5582428 .43998719 .46012879 .4079895 .37304688 .28199769 .37304688H.20399475V.7114105C.24299622 .7124176 .2689972 .7124176 .28199769 .7124176M.04899597 0H.24398804V.0019989014C.21099854 .06399536 .20399475 .0980072 .20399475 .18101502V.3530426H.29100038L.47099305 0H.6469879V.0069885256C.59498599 .032989503 .57398989 .054992677 .5309906 .13900757L.4119873 .3720398C.5119934 .404068 .5569916 .4741516 .5569916 .5572357 .5569916 .6623535 .4850006 .7324219 .3039856 .7324219H.04899597V.7304077C.08099365 .6683655 .08898926 .6343231 .08898926 .551239V.18101502C.08898926 .09899902 .08099365 .06399536 .04899597 .0019989014V0Z\"/><path id=\"font_6_3\" d=\"M.04899597 0H.32299806C.57899478 0 .72299197 .13204956 .72299197 .36915589 .72299197 .6062622 .57199099 .7363281 .32299806 .7363281 .19099427 .7363281 .17399597 .73231509 .04899597 .73231509V.73031619C.08099365 .67729189 .08898926 .6482849 .08898926 .5782471V.15405274C.08898926 .08403015 .08099365 .055007936 .04899597 .0019989014V0M.31399537 .71632388C.5029907 .71632388 .59599307 .6022644 .59599307 .35514833 .59599307 .13804627 .519989 .024993897 .31498719 .019989014L.20399475 .016998291V.71632388H.31399537Z\"/><path id=\"font_6_7\" d=\"M.4059906-.0146484379C.59399417-.0146484379 .7839966 .1532898 .7839966 .36520387 .7839966 .5771179 .59399417 .7470703 .4059906 .7470703 .21798706 .7470703 .02999878 .5771179 .02999878 .36520387 .02999878 .1532898 .21798706-.0146484379 .4059906-.0146484379M.4059906 .005340576C.23399353 .005340576 .15699768 .1592865 .15699768 .36520387 .15699768 .5711212 .23399353 .72706606 .4059906 .72706606 .57899478 .72706606 .6569977 .5711212 .6569977 .36520387 .6569977 .15827942 .57899478 .005340576 .4059906 .005340576Z\"/><path id=\"font_6_11\" d=\"M.17799378 .0019989014C.1599884 .053024293 .13999939 .095047 .19898987 .18009949L.30999757 .34118653 .43598939 .13206482C.46699525 .08003235 .47200013 .023010254 .45298768 .0019989014V0H.6859894V.0019989014C.6380005 .03100586 .60598757 .074035648 .5669861 .1390686L.3929901 .426239 .49899293 .57533267C.5469971 .6433716 .59199526 .6893921 .6559906 .730423V.7324219H.48599244V.730423C.5119934 .6793823 .5119934 .6333618 .45498658 .5523071L.3809967 .44625855 .28799439 .6003418C.25698854 .65237429 .2519989 .7094116 .2709961 .730423V.7324219H.037994386V.730423C.085998538 .70140078 .11898804 .65737918 .15699768 .5943451L.29699708 .36120606 .15499878 .15708924C.10598755 .08703613 .067993167 .043014528 .0079956059 .0019989014V0H.17799378V.0019989014Z\"/></defs><g class=\"m-stars\"><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,430.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,530.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,630.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,730.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,830.85,584.9999)\"/></g><g class=\"m-x\"><use href=\"#font_4_1\" transform=\"matrix(100,0,0,-100,957.35,584.9999)\"/></g><g class=\"m-word\"><use href=\"#font_6_8\" transform=\"matrix(100,0,0,-100,1027.95,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1078.75,584.9999)\"/><use href=\"#font_6_9\" transform=\"matrix(100,0,0,-100,1142.35,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1205.95,584.9999)\"/><use href=\"#font_6_3\" transform=\"matrix(100,0,0,-100,1269.5499,584.9999)\"/><use href=\"#font_6_7\" transform=\"matrix(100,0,0,-100,1344.85,584.9999)\"/><use href=\"#font_6_11\" transform=\"matrix(100,0,0,-100,1419.75,584.9999)\"/></g></svg>";
 const cv=document.createElement('canvas');cv.setAttribute('aria-label','Paradoxica');
-cv.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:2147483647;background:#000;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;transition:opacity .35s';
-const x=cv.getContext('2d');let LW,LH,t0=performance.now(),gone=false,fade=0;
-function size(){const k=Math.max(2,Math.round(Math.min(innerWidth,innerHeight*16/9)/170));LW=Math.ceil(innerWidth/k);LH=Math.ceil(innerHeight/k);cv.width=LW;cv.height=LH;x.imageSmoothingEnabled=false}
-const sp=[...Array(14)].map(()=>({x:Math.random(),y:Math.random(),p:Math.random()*6}));
-const grad=r=>['#fff6c8','#ffe27a','#ffc83a','#ffab2a','#f58a1e','#e0661a','#c24a14'][r];
-function px(X,Y,c){x.fillStyle=c;x.fillRect(X,Y,B,B)}
-function frame(now){if(gone)return;const t=(now-t0)/1000;x.fillStyle='#000';x.fillRect(0,0,LW,LH);
-  const ox=Math.round((LW-GW)/2),oy=Math.round(LH/2-GH/2-6);
-  const vg=x.createRadialGradient(LW/2,oy+GH/2,2,LW/2,oy+GH/2,LW*.6);vg.addColorStop(0,'rgba(120,40,140,.45)');vg.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=vg;x.fillRect(0,0,LW,LH);
-  for(const s of sp){const a=Math.max(0,Math.sin(t*3+s.p));if(a>.6){x.fillStyle=`rgba(255,230,160,${a*Math.min(1,t)})`;x.fillRect(Math.floor(s.x*LW),Math.floor(s.y*LH),1,1)}}
-  const gl=t>.62&&t<.8;
-  for(const b of bits){const k=Math.min(1,Math.max(0,(t-b.d)/.35));if(k<=0)continue;const e=1-(1-k)**3;const X=ox+b.x*B,Y=oy+b.y*B-Math.round((1-e)*24);
-    if(gl){px(X-2,Y,'rgba(0,240,255,.7)');px(X+2,Y,'rgba(255,0,170,.7)')}
-    px(X,Y+1,'#3a1206');px(X,Y,grad(b.y));
-    if(t>1.1){const ry=oy+GH+3+(6-b.y)*B;const a=.28*Math.min(1,(t-1.1)*2)*(1-(6-b.y)/9);x.fillStyle=b.x2?`rgba(0,230,255,${a*1.6})`:`rgba(255,190,90,${a})`;x.fillRect(X,ry,B,B)}}
-  if(gl){for(let i=0;i<3;i++){const y=oy+Math.floor(Math.random()*GH),h=1+Math.floor(Math.random()*3);x.drawImage(cv,0,y,LW,h,(Math.random()-.5)*8,y,LW,h)}}
-  if(t>.9&&t<1.7){const sx=ox-20+(t-.9)/.8*(GW+40);x.save();x.beginPath();for(const b of bits){x.rect(ox+b.x*B,oy+b.y*B,B,B)}x.clip();x.fillStyle='rgba(255,255,255,.85)';x.beginPath();x.moveTo(sx,oy-2);x.lineTo(sx+5,oy-2);x.lineTo(sx-2,oy+GH+2);x.lineTo(sx-7,oy+GH+2);x.fill();x.restore()}
-  if(t>1.25){const a=Math.min(1,(t-1.25)*2);x.fillStyle=`rgba(200,170,230,${a*.8})`;const w=GW*.5;x.fillRect(Math.round(LW/2-w/2),oy+GH+20,Math.round(w),1)}
-  if(t>2.4&&!fade)out();requestAnimationFrame(frame)}
-function out(){if(fade)return;fade=1;cv.style.opacity='0';setTimeout(()=>{gone=true;cv.remove()},380)}
+cv.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:2147483647;background:#000;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;transition:opacity .4s';
+const x=cv.getContext('2d');let LW=0,LH=0,px=null,lw=0,lh=0,t0=0,gone=false,fade=0,ok=false;const IMG=new Image();
+function size(){const k=Math.max(2,Math.floor(Math.min(innerWidth/220,innerHeight/124)));LW=Math.ceil(innerWidth/k);LH=Math.ceil(innerHeight/k);cv.width=LW;cv.height=LH;x.imageSmoothingEnabled=false;if(ok)raster()}
+// rasterise the mark into a hard 1-bit pixel grid; group: 0-4 stars, 5 the ×, 6 the word
+function raster(){lw=Math.min(180,Math.floor(LW*.82));lh=Math.max(8,Math.round(lw*112/1080));const o=document.createElement('canvas');o.width=lw;o.height=lh;const c=o.getContext('2d');c.drawImage(IMG,0,0,lw,lh);
+  let d;try{d=c.getImageData(0,0,lw,lh).data}catch(e){px=null;return}
+  px=[];for(let y=0;y<lh;y++)for(let X=0;X<lw;X++)if(d[(y*lw+X)*4+3]>100){const fx=X/lw*1080;const g=fx<525?Math.max(0,Math.min(4,Math.floor((fx-8)/100))):fx<600?5:6;px.push([X,y,g,Math.random()])}}
+function frame(now){if(gone)return;if(!t0)t0=now;const t=(now-t0)/1000;x.fillStyle='#000';x.fillRect(0,0,LW,LH);
+  const ox=Math.round((LW-lw)/2),oy=Math.round((LH-lh)/2);x.fillStyle='#fff';
+  if(px){for(const p of px){const g=p[2],a=g<5?.35+g*.17:g===5?1.25:1.42+p[3]*.5;if(t<a)continue;x.fillRect(ox+p[0],oy+p[1]-(g<6&&t<a+.07?1:0),1,1)}}
+  else{x.globalAlpha=Math.min(1,t);x.drawImage(IMG,ox,oy,lw,lh);x.globalAlpha=1}
+  if(t>2.8)out();requestAnimationFrame(frame)}
+function out(){if(fade)return;fade=1;cv.style.opacity='0';setTimeout(()=>{gone=true;cv.remove();dispatchEvent(new Event('paradoxica:done'))},420)}
 cv.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();out()},{passive:false});
 addEventListener('keydown',e=>{if(!gone){e.stopImmediatePropagation();e.preventDefault();out()}},{capture:true});
-function start(){size();document.body.appendChild(cv);addEventListener('resize',size);requestAnimationFrame(frame)}
+function start(){size();document.body.appendChild(cv);addEventListener('resize',size);
+  IMG.onload=()=>{ok=true;raster();requestAnimationFrame(frame)};IMG.onerror=()=>out();setTimeout(()=>{if(!ok)out()},2500);
+  IMG.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SVG)}
 if(document.body)start();else addEventListener('DOMContentLoaded',start);
 })();
 </script>
