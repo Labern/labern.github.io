@@ -2902,7 +2902,7 @@ function showSkip(){if(!SH)return;if(SH.step==='pick'){showPick(SH.sel);return}i
 function toCard(){SH.step='card';SH.cardT=0;sfx('shutter');flash=.5;flashC='#ffffff';SH.photo=null;sfx('clear')}
 function showNext(){if(!SH)return;SH=null;startDream()}
 function showStep(dt){const s=SH;s.t+=dt;s.st+=dt;
-  if(s.step==='pick'){if(BOT&&s.t>.4)showPick(R()*3|0);return}
+  if(s.step==='pick'){s.hp=(s.hp||0)+dt;if(s.hp>.55){s.hp=0;const h=shHead();heart(h.hx+rr(-6,8),h.hy-h.hr*1.1)}if(BOT&&s.t>.4)showPick(R()*3|0);return}
   if(s.step==='eat'){const bites=[.25,.65,1.05];s.bite=s.bite||0;while(s.bite<3&&s.st>=bites[s.bite]){sfx('chomp',s.bite*3);burst(SHX()+58,SHY0()-14,FOOD[s.picked].c,10,80);stop(.03);s.bite++}
     if(s.st>1.35&&!s.purr){s.purr=1;sfx('purr');for(let i=0;i<6;i++)heart(SHX()+rr(-20,30),SHY0()-60);txtFx(SHX(),SHY0()-90,'+'+gS(s.gain),'#ffe8a0',1.2,1)}
     if(s.st>2){s.step='spin';s.st=0;sfx('whoosh')}return}
@@ -2913,6 +2913,19 @@ function showStep(dt){const s=SH;s.t+=dt;s.st+=dt;
   if(s.step==='card'){s.cardT+=dt;if(BOT&&s.cardT>.8)showNext()}}
 const showScale=()=>{const rw=rxWorld(G.kg),cz=Math.min(2.4,62/rw);return {rw,cz,rs:Math.min(70,rw*cz)}};
 const SHX=()=>200,SHY0=()=>214;
+// close-up head/mouth (RANNI.draw at x-20, sc 2): head centre = x-20+hx*2, y+hy*2
+function shHead(){const rx=Math.min(30,14*Math.pow(G.kg/7,.42)),g=RANNI.geom(rx,'sit'),hx=SHX()-20+g.hx*2,hy=SHY0()+g.hy*2;return {rx,hx,hy,hr:g.hr,mx:hx+g.hr*.45,my:hy+g.hr*1.25}}
+function bigHeart(x,y,k,c,a){if(a<=0)return;ctx.save();ctx.globalAlpha=clamp(a,0,1);x=Math.round(x-2.5*k);y=Math.round(y-2*k);ctx.fillStyle='#3a0a18';for(const [i,j] of HEARTPX)ctx.fillRect(x+i*k,y+j*k+k,k,k);ctx.fillStyle=c;for(const [i,j] of HEARTPX)ctx.fillRect(x+i*k,y+j*k,k,k);ctx.fillStyle='#ffd0e0';ctx.fillRect(x+k,y,k,k);ctx.restore()}
+// hearts stream from her eyes to the treat she is staring at; more the longer she stares
+function gazeHearts(h,tx,ty,stare){const n=1+Math.min(3,Math.floor(stare*1.6)),ex=h.hx+h.hr*.6,ey=h.hy-h.hr*.2,cx=(ex+tx)/2,cy=Math.min(ey,ty)-2;
+  for(let j=0;j<n;j++){const u=(stare*.85+j/n)%1;if(stare*.85<j/n)continue;const a=1-u,x=a*a*ex+2*a*u*cx+u*u*tx,y=a*a*ey+2*a*u*cy+u*u*ty,k=u<.15?1:2;
+    bigHeart(x,y+Math.sin(T*9+j)*1,k,j%2?'#ff8ab8':'#ff4a7a',u<.1?u*10:u>.85?(1-u)/.15:1)}}
+// drool: a strand grows from the mouth corner, a drop falls and splats; restarts when she switches treat
+function drawDrool(h,stare,floorY){const P=1.7,u=(stare/P)%1,x=Math.round(h.mx),y0=Math.round(h.my),edge='#5a8aa8',fill='#d8f4ff';
+  if(stare<.35)return;
+  if(u<.6){const L=Math.round(2+u/.6*9);rect(x-1,y0,4,L,edge);rect(x,y0,2,L,fill);rect(x-2,y0+L-1,6,5,edge);rect(x-1,y0+L,4,3,fill);rect(x,y0+L,1,1,'#ffffff')}
+  else if(u<.82){const k=(u-.6)/.22,dy=y0+11+k*k*(floorY-y0-11);rect(x-1,y0,4,3,edge);rect(x,y0,2,2,fill);rect(x-1,Math.round(dy),4,5,edge);rect(x,Math.round(dy)+1,2,3,fill)}
+  else{const k=(u-.82)/.18;ctx.save();ctx.globalAlpha=1-k;for(const d of [-1,1]){rect(Math.round(x+d*(2+k*8)),Math.round(floorY-k*5+k*k*6),2,2,fill)}rect(x-2,floorY,6,1,edge);ctx.restore()}}
 function drawStudio(cz){const g=ctx.createLinearGradient(0,0,0,H);const tod=G.meal;g.addColorStop(0,['#ffd8c0','#f0e8ff','#2a2440'][tod]);g.addColorStop(1,['#f8c8a8','#d8d0f0','#3a2a50'][tod]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   ctx.fillStyle=['rgba(255,240,220,.6)','rgba(255,255,255,.5)','rgba(120,100,160,.35)'][tod];ctx.beginPath();ctx.ellipse(200,236,220,26,0,0,Math.PI*2);ctx.fill();
   for(const x of [40,360]){const sc=clamp(cz*1.2,.25,1.2);rect(x-1,236-110*sc,2,110*sc,'#3a3440');box(x-16*sc,236-130*sc,32*sc,24*sc,'#f4f0e8');rect(x-14*sc,236-128*sc,28*sc,20*sc,'#ffffff');glow(x,236-118*sc,30,'#ffffff',.2)}}
@@ -2924,11 +2937,26 @@ function drawShow(){const s=SH,{rw,cz,rs}=showScale();
   if(s.step==='pick'||s.step==='eat'){
     // close-up: Ranni sitting at a little plate
     drawStudio(1.2);const rx=Math.min(30,14*Math.pow(G.kg/7,.42)),x=SHX(),y=SHY0(),eat=s.step==='eat';
-    const face=eat?(s.st<1.25?(Math.floor(s.st*8)%2?'chomp':'open'):s.st<1.55?'content':s.st<1.75?'blink':'content'):(Math.floor(T*.8)%6===0?'blink':'sparkle');
-    RANNI.draw(ctx,x-20,y,{rx,pose:'sit',face,facing:1,t:T,sc:2,lean:eat&&s.st<1.25?.12:0,cj:eat&&s.st<1.25?1.5:0,kg:G.kg});
-    const px=x+60,py=y-4;pxEll(px,py+4,40,7,'rgba(10,4,8,.3)');pxEll(px,py,38,6,'#c8ccd8');pxEll(px,py-1,34,5,'#f4f8fc');rect(px-2,py+4,4,20,'#c8ccd8');rect(px-12,py+22,24,4,'#a8acb8');
-    if(!eat){s.plate.forEach((k,i)=>{const fx=px-22+i*22,sel=i===s.sel,b=sel?Math.round(-Math.abs(Math.sin(T*6))*3):0;if(sel)glow(fx,py-8,14,FOOD[k].c,.5);drawFood(k,fx,py-8+b,{sc:sel?1:1});if(sel)txt('▼',fx,py-28+b,'#ffd23a',{al:'center',ol:'#140a14'});ui.push({x:fx-11,y:py-22,w:22,h:24,cb:()=>showPick(i),quiet:1})});
-      if(!meta.tut.pick)txt('PICK ONE',px,py-46,'#3a1a20',{al:'center',sh:false,sc:1});else if(s.say&&s.t<2.2)bubble(x-10,y-rx*4.2,s.say)}
+    if(!eat&&s.lastSel!==s.sel){s.lastSel=s.sel;s.selT=T}const stare=eat?0:T-(s.selT||T);
+    const face=eat?(s.st<1.25?(Math.floor(s.st*8)%2?'chomp':'open'):s.st<1.55?'content':s.st<1.75?'blink':'content'):(stare<.25?'open':Math.floor(T*.8)%7===0?'blink':'sparkle');
+    RANNI.draw(ctx,x-20,y,{rx,pose:'sit',face,facing:1,t:T,sc:2,lean:eat&&s.st<1.25?.12:eat?0:.05+.03*s.sel+(stare<.3?.06*(1-stare/.3):0)+Math.sin(T*3)*.01,cj:eat&&s.st<1.25?1.5:0,kg:G.kg});
+    const px=x+60,py=y-4,TR=46,SP=26;pxEll(px,py+4,TR+2,7,'rgba(10,4,8,.3)');pxEll(px,py,TR,6,'#c8ccd8');pxEll(px,py-1,TR-4,5,'#f4f8fc');rect(px-2,py+4,4,20,'#c8ccd8');rect(px-12,py+22,24,4,'#a8acb8');
+    if(!eat){const h=shHead();
+      // hover picks the highlight (mouse only, and only when the mouse moves, so the keys still work)
+      if(mIn&&!touch&&(mx!==s.mxL||my!==s.myL)){s.mxL=mx;s.myL=my;s.plate.forEach((k,i)=>{const fx=px-SP+i*SP;if(Math.abs(mx-fx)<=SP/2&&my>=py-40&&my<=py+18&&s.sel!==i){s.sel=i;sfx('tick')}})}
+      drawDrool(h,stare,y+2);
+      s.plate.forEach((k,i)=>{const fx=px-SP+i*SP,sel=i===s.sel,b=sel?Math.round(-Math.abs(Math.sin(T*6))*3):0;
+        if(sel){glow(fx,py-14,22,FOOD[k].c,.55);pxEll(fx,py-1,13,3,'#ffe88a')}
+        drawFood(k,fx,sel?py-16+b:py-8,{sc:sel?2:1,a:sel?1:.7});
+        if(!touch){if(sel)box(fx-10,py+6,20,18,'#ffe14a');keyCap(fx-8,py+8,String(i+1))}
+        ui.push({x:fx-SP/2,y:py-40,w:SP,h:58,cb:()=>showPick(i),quiet:1})});
+      const fx=px-SP+s.sel*SP,b=Math.round(-Math.abs(Math.sin(T*6))*3),nm=FOOD[s.plate[s.sel]].n,nw=tw(nm)+10;
+      gazeHearts(h,fx-5,py-20+b,stare);
+      txt('▼',fx,py-44+b,'#ffd23a',{al:'center',ol:'#140a14'});panel(fx-nw/2,py-68+b,nw,13,'#1a1020','#ffe14a');txt(nm,fx,py-65+b,'#ffffff',{al:'center'});
+      // how to choose: always shown while she is choosing
+      {const hy=y+24;if(touch){const w=104;panel(px-w/2,hy,w,16,'#1a1020','#ffe14a');txt('TAP A TREAT',px,hy+5,'#ffffff',{al:'center'})}
+       else{const w=178,x0=px-w/2;panel(x0,hy,w,18,'#1a1020','#ffe14a');let kx=x0+5;kx+=keyCap(kx,hy+2,'←')+2;kx+=keyCap(kx,hy+2,'→')+4;txt('CHOOSE',kx,hy+6,'#ffffff');kx+=tw('CHOOSE')+8;kx+=keyCap(kx,hy+2,'SPACE')+4;txt('EAT',kx,hy+6,'#ffffff')}}
+      if(!meta.tut.pick)txt('PICK ONE',px,py-84,'#3a1a20',{al:'center',sh:false,sc:1});else if(s.say&&s.t<2.2)bubble(x-10,y-rx*4.2,s.say)}
     else{const left=clamp(1-(s.bite||0)/3,0,1);if(left>0){ctx.save();ctx.beginPath();ctx.rect(px-60,py-30,60+16*left-8,40);ctx.clip();drawFood(s.picked,px,py-8,{sc:1});ctx.restore()}
       if(s.st>1.35){pxEll(x+60,y-rx*5,14,9,'#f4ecdc');pxEll(x+60,y-rx*5,13,8,'#fbf4ea');pxCirc(x+36,y-rx*3.8,2,'#f4ecdc');pxCirc(x+42,y-rx*4.3,3,'#f4ecdc');drawFood(s.picked,x+60,y-rx*5);txt('~',x+20,y-rx*3,'#c88a5a',{sh:false})}}
     drawParts();drawTexts();
@@ -3458,7 +3486,7 @@ cv.addEventListener('pointerdown',e=>{
   if(r){if(r.dis){if(!r.quiet)sfx('err');return}press=r;return}
   if(phase==='intro'){INTRO=null;afterIntro();return}
   if(phase==='meal'&&!paused&&M&&!M.ev){const tb=TB().find(b=>mx>=b.x-2&&mx<=b.x+36&&my>=b.y-2&&my<=b.y+32);if(tb&&RN){if(tb.k==='swipe')RN.swipeQ=true;else if(tb.k==='down')RN.downQ=true;else{tInh=true;tInhId=e.pointerId}return}if(mx<W/2){stick={id:e.pointerId,x0:mx,y0:my,x:mx,y:my,on:true}}else{rpid=e.pointerId;rdown={x:mx,y:my,t:performance.now(),sw:false};mealPress()}return}
-  if(phase==='show'){showSkip();return}
+  if(phase==='show'){if(SH&&SH.step==='pick')return;showSkip();return}
   if(phase==='dream'){if(DRM&&!DRM.res&&my<150)dreamPress();return}
   if(phase==='fridge'&&FZ){if(FZ.jack){collectJack();return}if(mx>=FX0&&mx<=FX1){const i=REELX.findIndex(x=>Math.abs(mx-x)<=SRW/2+2);if(FZ.res&&i>=0&&my>=RTOP-6&&my<=RBOT+30)slotHold(i);else if(FZ.shelves.every(q=>q.state==='idle'))slotSpin()}return}
   if(phase==='design'&&DZ.photoMode){samplePhoto();return}
@@ -3489,7 +3517,7 @@ addEventListener('keydown',e=>{
   if(phase==='title'&&(e.code==='Enter'||e.code==='Space'))startGame();
   else if(phase==='intro'){INTRO=null;afterIntro()}
   else if(phase==='fridge'&&FZ){if(FZ.jack){if(e.code==='Enter'||e.code==='Space')collectJack()}else if(e.code==='Space'||e.code==='ArrowDown'||e.code==='KeyX'||e.code==='KeyR'){if(!FZ.res||FZ.resT>.5)slotSpin()}else if(/^Digit[123]$/.test(e.code))slotHold(+e.code[5]-1);else if(e.code==='Enter')leaveFridge()}
-  else if(phase==='show'){if(SH&&SH.step==='pick'){if(e.code==='ArrowLeft'||e.code==='KeyA'){SH.sel=mod(SH.sel-1,3);sfx('tick')}else if(e.code==='ArrowRight'||e.code==='KeyD'){SH.sel=mod(SH.sel+1,3);sfx('tick')}else if(e.code==='Space'||e.code==='Enter')showPick(SH.sel)}else if(e.code==='Space'||e.code==='Enter')showSkip()}
+  else if(phase==='show'){if(SH&&SH.step==='pick'){if(e.code==='ArrowLeft'||e.code==='KeyA'){SH.sel=mod(SH.sel-1,3);sfx('tick')}else if(e.code==='ArrowRight'||e.code==='KeyD'){SH.sel=mod(SH.sel+1,3);sfx('tick')}else if(e.code==='Space'||e.code==='Enter')showPick(SH.sel);else{const d=/^(Digit|Numpad)([123])$/.exec(e.code);if(d){SH.sel=+d[2]-1;showPick(SH.sel)}}}else if(e.code==='Space'||e.code==='Enter')showSkip()}
   else if(phase==='dream'){if(e.code==='Space'||e.code==='ArrowDown')dreamPress();else if(e.code==='Enter'||e.code==='ArrowUp'){if(DRM&&DRM.res)dreamNext();else dreamWake()}}
   else if(phase==='weigh'&&(e.code==='Enter'||e.code==='Space'))weighNext();
   else if(phase==='hub'){if(e.code==='Enter'||e.code==='Space')hubNext();else if(e.code==='KeyB')takeBroccoli()}
