@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>/* PARADOXICA audio guard: suspend all WebAudio cleanly when the app closes/backgrounds (no noise) */
 (function(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const L=[];
+const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const L=[];window.__acs=L;
 function P(a){const c=a!==undefined?new AC(a):new AC();L.push(c);return c}
 P.prototype=AC.prototype;try{Object.setPrototypeOf(P,AC)}catch(e){}
 window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P;
@@ -14,6 +14,7 @@ window.__audioShow=function(){if(!off)return;off=false;for(const c of L){if(c.__
 document.addEventListener('visibilitychange',()=>document.hidden?__audioHide():__audioShow());
 addEventListener('pagehide',()=>__audioHide());addEventListener('pageshow',()=>{if(!document.hidden)__audioShow()});
 })();</script>
+
 
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="NINE LIVES"><meta name="application-name" content="NINE LIVES"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
@@ -280,7 +281,7 @@ function schedMusic(){
     musT+=sd;musStep++;
   }
 }
-addEventListener('paradoxica:done',()=>{audioInit();if(!mus&&!AM.on&&phase==='title')playMusic('title')});
+function autoMus(){audioInit();if(AC&&!mus&&!AM.on&&phase==='title')playMusic('title')}addEventListener('load',autoMus);addEventListener('paradoxica:done',autoMus);
 ['pointerup','touchend','click','keydown'].forEach(ev=>addEventListener(ev,()=>{audioInit();if(AC&&!mus&&!AM.on)playMusic(phase==='shrine'?'shrine':'title')},{passive:true,capture:true}));
 document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend().catch(()=>{});else AC.resume().catch(()=>{})});
 function setMus(v){musOn=v;if(musG)musG.gain.value=v?.32:0;saveAudio()}
