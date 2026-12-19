@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#120a1c">
 <title>Fatty Ranni</title>
-<meta name="claude:search" content="Fatty Ranni is a cosy pixel-art arcade roguelite about making Ranni, a very fat tabby cat, even fatter. Spin the fridge shelves to decide which foods are worth more, then play as Ranni: eat the junk, dodge the vegetables and smash whatever is in the way. The fatter she gets the more her moves change and the bigger the world gets: kitchen, house, street, town, city. Daily weigh-ins, the Vet's diet, upgrades, hats and a coat designer.">
+<meta name="claude:search" content="Fatty Ranni is a cosy pixel-art arcade roguelite about making Ranni, a very fat tabby cat, even fatter. Spin the fridge slot machine to decide which foods are worth more, then play as Ranni: eat the junk, dodge the vegetables and smash whatever is in the way. The fatter she gets the more her moves change and the bigger the world gets: kitchen, house, street, town, city. Daily weigh-ins, the Vet's diet, upgrades, hats and a coat designer.">
 <style>
 html,body{margin:0;height:100%;height:100dvh;background:#120a1c;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body{display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -170,6 +170,9 @@ const SFX={
  heart:()=>{tn(60,.12,'sine',.5,40);tn(55,.14,'sine',.4,35,.16)},
  coin:i=>{const f=1320*2**((i||0)%12/24);tn(f,.04,'square',.05);tn(f*1.5,.09,'square',.045,0,.04)},
  streak:n=>{const k=2**(Math.min(n||0,12)*2/12);[523,659,784].forEach((f,i)=>tn(f*k,.07,'square',.06,0,i*.035))},
+ // Nine Lives' stage-clear jingle + shrine meow, verbatim (Nine Lives sfx 'clear' and enterShrine's sfx('meow',.9)); only at the Golden Burger jackpot
+ shrineClear:()=>{[523,523,523,659,784,0,659,784,1047].forEach((f,i)=>f&&tn(f,i===8?.5:.1,'square',.1,0,i*.09));[262,392,523].forEach((f,i)=>tn(f,.6,'triangle',.22,0,.72+i*.02))},
+ shrineMeow:()=>meow(.9),
  clear:()=>{[659,0,784,659,1047,0,784,1047,1319].forEach((f,i)=>f&&tn(f,i===8?.5:.1,'square',.1,0,i*.09));[262,330,392,523].forEach((f,i)=>tn(f,.65,'triangle',.2,0,.72+i*.02))},
  burp:()=>{tn(108,.32,'sawtooth',.1,70);tn(100,.3,'square',.04,66,.02);nz(.25,.08,350,'lowpass')},
  drum:()=>nz(.05,.12,260,'lowpass'),
@@ -485,6 +488,687 @@ const HATSPR={
  chef:{r:[".www.www.","wwwwwwwww","wwwwwwwww",".wwwwwww.","..ggggg..","..wwwww.."],c:{w:'#fbf8f0',g:'#d8d0c0'}}
 };
 
+// ================= RANNI SPRITE VARIANTS CORE (ported from concept/cute.html + concept/superfat.html) =================
+const RVCORE=(()=>{
+const PAL={
+  base:'#9a7e60',stripe:'#4b3725',stripe2:'#36271a',white:'#f2eadb',whiteS:'#d2c4ae',buff:'#c9b292',
+  tan:'#d09c62',paw:'#b8a285',nose:'#d4857a',noseD:'#a3594f',eye:'#a9a45e',eyeD:'#7e7b47',pup:'#1b160c',
+  iear:'#dc9c8e',mouth:'#4a2c22',tongue:'#f08ca0',maw:'#5a1c2a',spark:'#ffffff',drool:'#bfe8ff'
+};
+const OUT=mix(PAL.base,'#05030a',.82);          // Nine Lives outline rule
+const M={FUR:1,WHITE:2,BUFF:3,TAN:4,PAW:5,IEAR:6,EYE:7,EYED:8,PUP:9,LID:10,NOSE:11,NOSED:12,MOUTH:13,TONGUE:14,SPARK:15,STRIPE:16,STRIPE2:17,COL:18,MAW:19,WHITES:20,LINE:21};
+const FLAT=new Set([23,24,22,M.EYE,M.EYED,M.PUP,M.LID,M.NOSE,M.NOSED,M.MOUTH,M.TONGUE,M.SPARK,M.COL,M.MAW,M.LINE]);
+const MATC={[M.FUR]:PAL.base,[M.WHITE]:PAL.white,[M.WHITES]:PAL.whiteS,[M.BUFF]:PAL.buff,[M.TAN]:PAL.tan,[M.PAW]:PAL.paw,[M.IEAR]:PAL.iear,[M.EYE]:PAL.eye,[M.EYED]:PAL.eyeD,[M.PUP]:PAL.pup,[M.LID]:'#2e2016',
+  [M.NOSE]:PAL.nose,[M.NOSED]:PAL.noseD,[M.MOUTH]:PAL.mouth,[M.TONGUE]:PAL.tongue,[M.SPARK]:PAL.spark,[M.STRIPE]:PAL.stripe,[M.STRIPE2]:PAL.stripe2,[M.MAW]:PAL.maw,[M.LINE]:mix(PAL.base,'#05030a',.62)};
+MATC[22]=mix(PAL.white,PAL.mouth,.5);MATC[23]='#ee96a6';MATC[24]='#e07a90';
+// template chars -> material
+const TCH={B:23,P:24,c:22,s:M.STRIPE,S:M.STRIPE2,k:M.LID,e:M.EYE,E:M.EYED,p:M.PUP,h:M.SPARK,t:M.TAN,w:M.WHITE,W:M.WHITES,n:M.NOSE,N:M.NOSED,m:M.MOUTH,o:M.TONGUE,r:M.MAW,f:M.FUR,b:M.BUFF,i:M.IEAR,a:M.PAW,l:M.LINE};
+function Grid(w,h){
+  const g={w,h,m:new Uint8Array(w*h),p:new Uint8Array(w*h),s:new Float32Array(w*h),c:{},parts:[null],dec:[]};
+  g.part=o=>{g.parts.push(Object.assign({z:g.parts.length},o));return g.parts.length-1};
+  g.set=(x,y,m,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;const i=y*w+x;g.m[i]=m;if(p!==undefined)g.p[i]=p};
+  g.get=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.m[y*w+x];
+  g.pid=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.p[y*w+x];
+  g.ell=(cx,cy,rx,ry,m,p,o={})=>{const y0=Math.max(0,Math.floor(cy-ry-1)),y1=Math.min(h-1,Math.ceil(cy+ry+1)),x0=Math.max(0,Math.floor(cx-rx-1)),x1=Math.min(w-1,Math.ceil(cx+rx+1));
+    for(let y=y0;y<=y1;y++){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.minY!==undefined&&y<o.minY)continue;for(let x=x0;x<=x1;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1){if(o.only&&!o.only(g.m[y*w+x],g.p[y*w+x]))continue;g.set(x,y,m,p)}}}};
+  g.tri=(ax,ay,bx,by,cx,cy,m,p)=>{for(let y=Math.max(0,Math.floor(Math.min(ay,by,cy))-1);y<=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));y++)for(let x=Math.max(0,Math.floor(Math.min(ax,bx,cx))-1);x<=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));x++){const px=x+.5,py=y+.5;
+    const d1=(px-bx)*(ay-by)-(ax-bx)*(py-by),d2=(px-cx)*(by-cy)-(bx-cx)*(py-cy),d3=(px-ax)*(cy-ay)-(cx-ax)*(py-ay);if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))g.set(x,y,m,p)}};
+  // thick polyline (tail/legs); records arc length in g.s for ring stripes
+  g.tube=(pts,r0,r1,m,p,o={})=>{let L=0;const segs=[];for(let k=0;k<pts.length-1;k++){const l=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);segs.push(l);L+=l}
+    let acc=0;for(let k=0;k<pts.length-1;k++){const [ax,ay]=pts[k],[bx,by]=pts[k+1],n=Math.max(1,Math.ceil(segs[k]/.25));for(let i=0;i<=n;i++){const t=i/n,cx=lerp(ax,bx,t),cy=lerp(ay,by,t),s=acc+segs[k]*t,rad=lerp(r0,r1,s/L);
+      for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){if((x+.5-cx)**2+(y+.5-cy)**2<=rad*rad){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.only&&!o.only(g.get(x,y),g.pid(x,y)))continue;g.set(x,y,m,p);if(x>=0&&y>=0&&x<w&&y<h)g.s[y*w+x]=s/L}}}acc+=segs[k]}};
+  g.col=(x,y,hex,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;g.set(x,y,M.COL,p);g.c[y*w+x]=hex};
+  // stamp a string template; anchor (ax,ay) = pixel of template column ox,row oy; only where predicate holds (default: existing pixel)
+  g.tpl=(rows,ax,ay,ox,oy,o={})=>{rows.forEach((row,j)=>{for(let i=0;i<row.length;i++){const ch=row[i];if(ch==='.'||ch===' ')continue;const x=ax+i-ox,y=ay+j-oy;
+      if(ch==='v'){g.dec.push([x,y,o.wc||'#d8cfc2']);continue}if(ch==='V'){g.dec.push([x,y,o.wc2||'#a89c8c']);continue}
+      if(ch==='x'){if(x>=0&&y>=0&&x<w&&y<h)g.m[y*w+x]=0;continue}
+      if(o.color&&o.color[ch]){g.col(x,y,o.color[ch],o.part);continue}
+      const m=TCH[ch];if(m===undefined)continue;if(!o.any&&!g.get(x,y))continue;g.set(x,y,m,o.part)}})};
+  return g;
+}
+
+// ================= COLOUR PASS =================
+// st.mode 'edge' = Nine Lives cat rule (top-lit rim +18%, bottom rim -20%, far limbs -25%)
+// st.mode 'form' = Nine Lives statue rule (base + shadow ellipse offset down-right + highlight), plus selective inner lines
+const WARM='#fff2d2',COOL='#1c1030';
+function tone(c,t,st){if(!t)return c;if(st.hue){return t>0?mix(c,WARM,t*1.05):mix(c,COOL,-t*1.08)}return shade(c,t)}
+function render(g,st){
+  const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data,col=new Array(w*h);
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,m=g.m[i];if(!m)continue;const P=g.parts[g.p[i]]||{};
+    let c=m===M.COL?g.c[i]:(st.pal&&st.pal[m])||MATC[m];
+    let roll=0;
+    if((m===M.FUR||m===M.BUFF)&&P.rolls){for(const [rx0,ry0,rrx,rry] of P.rolls){const ux=(xx+.5-rx0)/rrx,uy=(y+.5-ry0)/rry;if(uy<.15)continue;const d=Math.sqrt(ux*ux+uy*uy),e=(d-1)*Math.min(rrx,rry);if(e>-.8&&e<.45){roll=1;break}if(e>=.45&&e<1.5){roll=2;break}}}
+    if(m===M.FUR&&P.pat){const s=P.pat(xx+.5,y+.5,g.s[i]);if(s===1)c=PAL.stripe;else if(s===2)c=PAL.stripe2;else if(s===3)c=mix(PAL.base,PAL.stripe,.45);else if(s===4)c=PAL.tan}
+    else if((m===M.BUFF||m===M.PAW||m===M.WHITE)&&P.pat2){const s=P.pat2(xx+.5,y+.5,g.s[i]);if(s===1)c=mix(c,PAL.stripe,.5);else if(s===2)c=mix(c,PAL.stripe,.75)}
+    if(!FLAT.has(m)){let t=0;
+      if(P.bands&&P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;const L=-.42*nx-.62*ny+.66*z;
+        t+=L>.8?.1:L>.45?.03:L>.12?-.07:L>-.18?-.16:-.25;if(!g.get(xx,y-1))t+=.15;else if(!g.get(xx,y+1))t-=.15;if(P.ground!==undefined&&y>=P.ground-1)t-=.08}
+      else if(st.mode==='edge'){if(!g.get(xx,y-1))t+=.18;else if(!g.get(xx,y+1))t-=.2;if(P.far)t-=.25}
+      else{
+        if(P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,d=nx*.5+ny*.86,r2=nx*nx+ny*ny;
+          if(d>.98&&r2>.55)t-=.27;else if(d>.42&&r2>.28)t-=.15;else if(d<-.58&&r2>.42)t+=.1}
+        if(!g.get(xx,y-1))t+=.12;
+        if(P.ground!==undefined&&y>=P.ground-1)t-=.12;
+        if(P.far)t-=.22;
+        if(m===M.WHITE&&t<0)t*=.45}
+      if(roll===1)t-=.3;else if(roll===2)t+=.07;
+      c=tone(c,t,st)}
+    col[i]=c}
+  {const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A||A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.ring&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push(i);break}}}
+    for(const i of add)col[i]=mix(col[i],OUT,.7)}
+  // inner lines: pixels of a part sitting just behind/under a front part flagged .line
+  if(st.mode==='form'){const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A)continue;
+      if(A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.line&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push([i,dy===-1?-.42:-.32]);break}}}
+    for(const [i,t] of add)col[i]=tone(col[i],t,st)}
+  {// soft 1px transition where striped fur meets the pale belly / bib (form mode everywhere, edge mode only on big banded masses)
+    const fr=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(g.m[i]!==M.FUR)continue;for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const mm=g.get(xx+dx,y+dy);if(mm===M.BUFF||mm===M.WHITE){fr.push([i,col[(y+dy)*w+xx+dx]]);break}}}
+    if(st.mode==='form'||g.parts.some(p=>p&&p.bands&&p.form&&p.form[2]>30))for(const [i,c] of fr)col[i]=mix(col[i],c,.42)}
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;let c=col[i];
+    if(!g.m[i]){if(g.get(xx-1,y)||g.get(xx+1,y)||g.get(xx,y-1)||g.get(xx,y+1))c=OUT;else continue}
+    const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
+  x.putImageData(im,0,0);
+  for(const [dx,dy,c] of g.dec){x.fillStyle=c;x.fillRect(dx,dy,1,1)}
+  return cv;
+}
+const CROWNS={
+  nl:{r:["y..y..y","y.yyy.y","yyryryy","yyyyyyy"],c:{y:'#ffd23a',r:'#ff3a5a'}},
+};
+// side body: mackerel stripes drop from the spine and bow backwards round the barrel, thick at the spine, thin and broken toward the belly
+function patSide(cx,cy,rx,ry,k,seed){return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;
+  if(v<-.84)return 2;if(v>.5)return 0;
+  const lo=k<1.2;const ph=(px+1.5*k*(v+1)*(v+1)+(lo?0:.7*k*Math.sin(v*4.2+u*2))+60*k)/((lo?3.6:4.1)*k),f=ph-Math.floor(ph);
+  const wd=lo?(v<-.3?.4:.28):(v<-.4?.42:v<0?.3:.22);if(f<wd){if(v>(lo?.25:-.25)&&hsh(Math.floor(ph),Math.floor((v+1)*2.2),seed)<.4)return 0;return 1}return 0}}
+// front body: the stripes are hoops round an upright torso, seen as U-curves on the flanks, fading before the buff belly
+function patHoop(cx,cy,rx,ry,k,seed,minU=.42,sag=.5){return (px,py)=>{const u=(px-cx)/rx,au=Math.abs(u);if(au<minU)return 0;
+  const lo=k<1.2;const ph=(py-cy-sag*ry*(1-u*u)+(lo?0:.6*k*Math.sin(u*9))+60*k)/((lo?3.4:3.9)*k),f=ph-Math.floor(ph);const wd=lo?(au>.7?.4:.3):(au>.84?.42:au>.66?.32:.24);
+  if(f<wd){if(au<minU+(lo?.12:.2)&&hsh(Math.floor(ph),Math.sign(u)*Math.floor(au*4),seed)<.5)return 0;return 1}return 0}}
+// haunch: arcs wrapping the thigh
+function patHaunch(cx,cy,rx,ry,k,side,seed){if(k<1.2)return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;if(Math.hypot(u,v)<.35)return 0;const ph=(py-cy-side*(px-cx)*.8+60)/3.2,f=ph-Math.floor(ph);return f<.33?1:0};
+  return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry,d=Math.hypot(u,v);if(d<.3)return 0;
+  const ph=(py-cy+side*(px-cx)*.55-.35*ry*u*u*side*side+60*k)/(2.9*k),f=ph-Math.floor(ph);if(f<(d>.75?.42:.3))return hsh(Math.floor(px),Math.floor(py),seed)<.15?0:1;return 0}}
+function patRings(top,bot,k,off=0){return (px,py)=>{if(py>bot)return 0;const ph=(py-top+off*k)/(3.2*k),f=ph-Math.floor(ph);return f<.34?1:0}}
+function patTail(len,k){return (px,py,s)=>{if(s>(k<1.2?.9:.86))return 2;const ph=(s*len)/(2.5*k),f=ph-Math.floor(ph);return f<.42?1:0}}
+// front tail: a few clear rings and a dark tip, so it reads as a tail at any size
+function patTailF(len,k){return (px,py,s)=>{if(s>.9)return 2;if(s<.12)return 0;const ph=(s*len)/(3.2*k),f=ph-Math.floor(ph);return f<.36?1:0}}
+function patSpots(seed,k){return (px,py)=>{if(k>1.2)return 0;const n=hsh(Math.floor(px),Math.floor(py),seed);return n<.012?1:0}}
+const FACE1={
+  base:[
+  ".....................",
+  "........s.s.s........",
+  "........s.s.s........",
+  ".......s..s..s.......",
+  ".........s.s.........",
+  ".....................",
+  "....s.....t.....s....",
+  "...s..tttnnnttt..s...",
+  "..v.s...wwNww...s.v..",
+  ".v.....wwwwwww.....v.",
+  "........wwwww........",
+  ".........www.........",
+  ".........www........."],
+  eyes:{
+    half:{L:[[".kkkk","kEhpE",".eppe"],-6,-2],R:[["kkkk.","EhpEk","eppe."],2,-2]},
+    side:{L:[[".kkkk","khpEE",".ppee"],-6,-2],R:[["kkkk.","hpEEk","ppee."],2,-2]},
+    closed:{L:[[".....","k....",".kkkk"],-6,-2]},
+    wide:{L:[[".EEEE",".ehpe",".eppe","..ee."],-6,-3],R:[["EEEE.","ehpe.","eppe.",".ee.."],2,-3]},
+    grump:{L:[[".kkkk",".kkkk","khpEE"],-6,-2],R:[["kkkk.","kkkk.","hpEEk"],2,-2]},
+    smug:{L:[[".....","k...k",".kkk."],-6,-2]},
+  },
+  mouth:{
+    flat:[["...m...","..ccc.."],-3,3],
+    frown:[["...m...","..mcm..",".c...c."],-3,3],
+    smirk:[["...m.c.","..cmm..","......."],-3,3],
+    open:[["..rrr..","..ror..","...o..."],-3,3],
+    cat:[["...m...","..m.m.."],-3,3],
+  }
+};
+// k=1 side face (3/4 to the right): cols -6..8 (idx=col+6), rows -5..4 (idx=row+5)
+const SIDE1={
+  base:[
+  "...............",
+  ".....s.s.......",
+  "....s.s.s......",
+  "...............",
+  "...............",
+  "..s............",
+  "..s.t..ttwn.vv.",
+  "........wcw.v..",
+  ".......www.....",
+  "..............."],
+  eyes:{half:["...kkk.kkk.....","....Ep.Ehp.....","....ep.epp....."],closed:["...............","...k...........","....kk.kkk....."]},
+  eo:-2
+};
+const FRONT={
+  classic:{head:[0,-21,6.4,5.4],cheek:[4,1.6,3.6,3.2],mound:[0,-10,11.4,10],spread:[0,-4,13.6,4.4],haunch:[10.2,-4.4,4.4,4.4],hfoot:[12.4,-1.1,2.4,1.25],
+    fleg:[3.4,-5.4,1.5],fpaw:[3.6,-1.2,2.1,1.3],belly:[0,-7.6,6.4,5.6],bellyFront:true,bib:[0,-15,3.2,2.5],
+    ear:[-6.6,-2,-1.8,-5,-6.4,-10.2],tail:1},
+  grow:{head:[0,-.7,0,0],cheek:[.3,0,.3,.2],mound:[0,-1.5,3.6,1.6],spread:[0,0,4,.6],haunch:[3.2,0,.8,.6],hfoot:[4,0,0,0],belly:[0,-.6,2.8,1.4],bib:[0,-.5,.3,.1],fpaw:[.6,0,.1,0],fleg:[.6,0,0]}
+};
+const SIDE={
+  classic:{body:[0,-8.2,9.4,6.2],sag:[1.2,-4.8,8,4],haunch:[-6,-6,4.6,5],chest:[6.6,-7.4,4.6,5.2],head:[10.6,-11.4,5,4.6],cheek:[.6,1.4,4,3.4],
+    legs:[[7.4,-4,7.6,-1.3,0],[4.6,-4,4.6,-1.3,1],[-3.6,-4,-3.4,-1.3,0],[-6.6,-4,-6.8,-1.3,1]],tail:[[-9.6,-9],[-11.6,-10.6],[-12.4,-13.4],[-11.6,-16],[-10,-16.8]],
+    ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]},
+  grow:{body:[0,-2,2.8,2.2],sag:[.5,.1,2.8,1],haunch:[-2.1,-.6,1,1],chest:[2.2,-.8,1,1.2],head:[2.4,-1.4,.2,.2],cheek:[.1,0,.2,.1]}
+};
+function gr(a,b,F){return a.map((v,i)=>v+(b&&b[i]||0)*F)}
+function dims(S,G,F){const D={};for(const key in S)D[key]=Array.isArray(S[key])&&typeof S[key][0]==='number'&&G[key]?gr(S[key],G[key],F):S[key];return D}
+function putCrown(g,V,hx,hy,pH,dx=0){const C=V.crown||CROWNS.nl,cw=C.r[0].length,ch=C.r.length;let top=Math.floor(hy);while(g.get(Math.floor(hx),top-1)&&g.pid(Math.floor(hx),top-1)===pH)top--;
+  const pC=g.part({});const ox=Math.floor(hx)-Math.floor(cw/2)+dx,oy=top-ch+1+(C.sink||0);
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(ox+i,oy+j,C.c[c],pC)}})}
+
+const CHUNK_FRONT={head:[0,-19,6.6,5.4],cheek:[4.4,1.8,3.9,3.4],mound:[0,-9.4,13.2,10.2],spread:[0,-4,15.2,4.8],haunch:[11.4,-4.2,4.6,4.4],hfoot:[13.8,-1.1,2.4,1.2],
+  fleg:[4.4,-4,1.4],fpaw:[4.6,-1.1,2.1,1.2],belly:[0,-6.4,7.8,5.6],bellyFront:true,bib:[0,-13.8,3.4,2.3],ear:[-6.8,-2,-1.9,-5,-6.6,-10],tail:1};
+const CHUNK_SIDE={body:[0,-8.4,10,6.8],sag:[1.6,-4.4,8.8,4.3],haunch:[-6.4,-6,4.9,5.3],chest:[7,-7,5,5.6],head:[10.8,-10.2,5.2,4.8],cheek:[.8,1.7,4.2,3.6],
+  legs:[[7.8,-3.4,8,-1.3,0],[5,-3.4,5,-1.3,1],[-3.8,-3.4,-3.6,-1.3,0],[-6.8,-3.4,-7,-1.3,1]],tail:[[-10,-9.2],[-12,-10.6],[-12.8,-13.2],[-12,-15.6],[-10.4,-16.4]],
+  ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]};
+function patLat(cx,cy,rx,ry,k,seed,o={}){const tl=o.tilt||.4,P=(o.period||3.8)*k,ct=Math.cos(tl),stl=Math.sin(tl),lo=k<1.2;
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),s=Math.asin(Yu)*ry,az=Math.atan2(nx,z+.0001),aa=Math.abs(az);
+    if(Yu>.975)return 3;
+    const ph=(s+.22*P*Math.sin(az*5+s*.07)+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph);
+    const wd=aa>1.05?.44:aa>.6?.38:.3;
+    const seg=Math.floor(az*3.2+hsh(n,7,seed)*3),wv=wd*(.75+.5*hsh(n,seg,seed+5));
+    if(f<wv){if(aa<.5&&hsh(n,Math.floor(az*5),seed)<.55)return 0;if(hsh(n,seg,seed+3)<.16)return 0;return 1}return 0}}
+
+// Alternative: bands that run from the spine (top/back) down round the mass, like the barrel in the couch photo
+function patLon(cx,cy,rx,ry,k,seed,o={}){const P=(o.period||4)*k,tl=.35,stl=Math.sin(tl),ct=Math.cos(tl);
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),rr=Math.sqrt(Math.max(.0001,1-Yu*Yu)),az=Math.atan2(nx,z+.0001);
+    // distance along the equator-ish direction, measured on the surface so bands keep their width
+    const u=az*rx*rr,lat=Math.asin(Yu);const wob=.3*P*Math.sin(lat*7+az*2.3+hsh(Math.floor(az*9),1,seed)*3);
+    const ph=(u+wob+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph),aa=Math.abs(az);
+    const wd=(Yu>.5?.46:Yu>0?.4:.32)*(aa<.6?.8:1)*(Yu>.78?Math.max(0,(1-Yu)/.22):1);
+    if(f<wd){if(aa<.5&&Yu<.3&&hsh(n,Math.floor(lat*6),seed)<.6)return 0;if(hsh(n,Math.floor(lat*5+2),seed+7)<.1)return 0;return 1}return 0}}
+// ---------- face base (fur/stripes/muzzle template; eyes + mouth are a separate overlay) ----------
+function stampBase(g,V,F,hx,hy,part){const ox=Math.floor(F.base[0].length/2),oy=Math.floor(F.base.length/2);g.tpl(F.base,hx,hy,ox,oy,{part});
+  if(V.fluff)for(const [rows,c0,r0] of V.fluff)g.tpl(rows,hx+c0,hy+r0,0,0,{part,any:true})}
+const BACKHEAD=["....s.s.s....","...s.s.s.s...","...s.s.s.s...","....s.s.s....",".....s.s.....","............."];
+function hatSpec(V,st){return st.hat||null}
+function putHat(g,V,st,hx,hy,pH,dx=0){const C=hatSpec(V,st);if(!C)return;const cw=C.r[0].length,ch=C.r.length;let top=Math.floor(hy);while(g.get(Math.floor(hx),top-1)&&g.pid(Math.floor(hx),top-1)===pH)top--;
+  const pC=g.part({});const ox=Math.floor(hx)-Math.floor(cw/2)+dx,oy=top-ch+1+(C.sink||0);
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(ox+i,oy+j,C.c[c],pC)}})}
+
+// ---------- FRONT (sitting, facing us; st.back = seen from behind) ----------
+function buildFront(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,em=st.ear||'n',back=!!st.back,S=V.front,D=dims(S,V.frontGrow||FRONT.grow,F);
+  D.mound=[0,D.mound[1]-.12*br,D.mound[2]+.4*br,D.mound[3]+.3*br];D.spread=[0,D.spread[1],D.spread[2]+.45*br,D.spread[3]];D.belly=[0,D.belly[1]-.12*br,D.belly[2]+.45*br,D.belly[3]+.35*br];
+  const halfW=Math.max(D.spread[2],D.haunch[0]+D.haunch[2],D.hfoot[0]+D.hfoot[2],D.haunch[0]+D.haunch[2]*.4+7)+3;
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil((36+F*3)*k)+6+(st.swipe?6:0);
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const hx=cx,hy=Math.floor(Y(D.head[1]))+.5;
+  const ea=S.ear,eMood=em==='g'?1:em==='e'?-1:0;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k]});
+    let tx=ea[4],ty=ea[5];if(eMood===1){tx=ea[4]-2.8;ty=ea[5]+3.4}if(eMood===-1){ty-=.7}
+    if(V.roundEars){const rty=ty+1.3;g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+rty*k,M.FUR,p);g.ell(hx+sd*lerp(tx,lerp(ea[0],ea[2],.5),.22)*k,hy+(rty+1.1)*k,1.7*k,1.5*k,M.FUR,p)}
+    else g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+ty*k,M.FUR,p);
+    if(!back){const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+lerp(iy,ty,.15)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+lerp(ea[3],ty,.28)*k,hx+sd*lerp(ix,tx,.78)*k,hy+lerp(iy,ty,.78)*k,M.IEAR,p)}}
+  const mf=E(D.mound);const pMo=g.part({form:[mf[0],mf[1]+2*k,mf[2]*1.05,mf[3]*1.1],ground:GY,pat:patHoop(mf[0],mf[1],mf[2],mf[3],k,11,back?0:.46,V.hoopSag||.9)});
+  g.ell(...mf,M.FUR,pMo,{maxY});g.ell(...E(D.spread),M.FUR,pMo,{maxY});
+  const tail=(tb)=>{const tf=st.tail||0;
+    const tpts=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9+Math.abs(tf)*.3)],[X(tb+3.6+tf*1.6),Y(-7.2+Math.abs(tf)*.5)]];
+    if(k<1.2){tpts[4][1]-=.6;tpts[5][1]-=1.1}
+    const pT=g.part({line:V.lines,pat:patTailF(15,k)});g.tube(tpts,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})};
+  if(S.tail&&!back)tail(D.haunch[0]+D.haunch[2]*.4);
+  for(const sd of [-1,1]){const h=[X(sd*D.haunch[0]),Y(D.haunch[1]),D.haunch[2]*k,D.haunch[3]*k];
+    const p=g.part({form:h,ground:GY,line:V.lines,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*D.hfoot[0]),Y(D.hfoot[1]),D.hfoot[2]*k,D.hfoot[3]*k];const p=g.part({form:f,ground:GY,line:V.lines});g.ell(...f,M.PAW,p,{maxY})}
+  if(back){tail(-2)}
+  else{let swipeL=null;
+    const drawBelly=()=>{const b=E(D.belly);const p=g.part({form:b,ground:GY,line:V.lines&&S.bellyFront,pat2:patSpots(5,k)});g.ell(...b,M.BUFF,p,{maxY})};
+    if(!S.bellyFront)drawBelly();
+    for(const sd of [-1,1]){const lx=X(sd*D.fleg[0]);const p=g.part({line:V.lines,form:[lx,Y(D.fleg[1]/2),D.fleg[2]*k,-D.fleg[1]/2*k],pat:patRings(Y(D.fleg[1]),Y(-2.2),k,sd>0?1.3:0)});
+      if(st.swipe&&sd>0){swipeL=()=>{const px=X(D.fleg[0]+3.4),py=Y(D.fleg[1]-6.5),pr=g.part({ring:true,line:true,pat:patRings(py,Y(-2.2),k,1.3)});g.tube([[lx-.5*k,Y(D.fleg[1]+.5)],[px,py]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,pr);const pp=g.part({ring:true,line:true,form:[px,py,2.1*k,1.4*k]});g.ell(px+.4*k,py-.6*k,2.2*k,1.6*k,M.PAW,pp)};continue}
+      g.tube([[lx,Y(D.fleg[1])],[lx,Y(-1.6)]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,p,{maxY});
+      const pf=[X(sd*D.fpaw[0]),Y(D.fpaw[1]),D.fpaw[2]*k,D.fpaw[3]*k];const pp=g.part({line:V.lines,form:pf,ground:GY});g.ell(...pf,M.PAW,pp,{maxY})}
+    if(S.bellyFront)drawBelly();
+    if(V.beans)for(const sd of [-1,1]){if(st.swipe&&sd>0)continue;const px=Math.floor(X(sd*(D.fpaw[0]+.2))),pp=g.part({ring:true,line:true});
+      g.tpl([".aaa.","aaaaa","PaPaP","aPPPa"],px,GY-4,2,0,{part:pp,any:true})}
+    const bb=E(D.bib);const pB=g.part({form:[bb[0],bb[1]+bb[3]*.4,bb[2],bb[3]],noline:true});g.ell(bb[0],bb[1],bb[2],bb[3]*1.25,M.WHITE,pB);if(swipeL)swipeL()}
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:V.lines});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  if(back)g.tpl(BACKHEAD,Math.floor(hx),Math.floor(hy),6,4,{part:pH});else stampBase(g,V,V.face||FACE1,Math.floor(hx),Math.floor(hy),pH);
+  putHat(g,V,st,hx,hy,pH);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+
+// ---------- SIDE (gameplay, facing right). st.wf walk frame 0..3, st.air, st.swipe ----------
+function sideLegs(D,st){return D.legs.map((l,i)=>{let [x0,y0,x1,y1,far]=l;
+  if(st.swipe&&i===0)return [x0,y0,x0+3.8,y0-3.2,far,1];
+  if(st.air){if(x0>0){x1+=1.6;y1-=1.6}else{x1-=1.8;y1-=1.1}return [x0,y0,x1,y1,far]}
+  if(st.wf!==undefined&&st.wf>=0){const ph=[0,Math.PI,Math.PI,0][i]+st.wf*Math.PI/2;x1+=Math.sin(ph)*1.3;y1-=Math.max(0,Math.cos(ph))*.9}
+  return [x0,y0,x1,y1,far]})}
+function buildSide(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side,D=dims(S,V.sideGrow||SIDE.grow,F);
+  D.body=[D.body[0],D.body[1]-.12*br,D.body[2]+.3*br,D.body[3]+.3*br];D.sag=[D.sag[0],D.sag[1],D.sag[2]+.35*br,D.sag[3]+.35*br];
+  const back=Math.max(-D.haunch[0]+D.haunch[2],-D.body[0]+D.body[2],13+2.4*F)+1,front=D.head[0]+D.cheek[0]+D.cheek[2]+6;
+  const gw=Math.ceil((back+front)*k)+6,gh=Math.ceil((24+5*F)*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const sh=-2.4*F,lf=F*1.4,legs=sideLegs(D,st);
+  const tw=st.tail||0;const tp=S.tail.map(([x,y],i)=>[X(x+sh+(i>=3?tw*(i-2)*.7:0)),Y(y-F*1.6+(i>=3?Math.abs(tw)*.4:0))]);
+  const pT=g.part({form:[tp[2][0],tp[2][1],2*k,4*k],pat:patTail(10,k)});g.tube(tp,1.35*k,1.05*k,M.FUR,pT);
+  const legX=l=>l[0]<0?sh*.6:lf;
+  const foot=(l,dx,p,o)=>{const fy=Math.min(-1.2,l[3]+.1);g.ell(X(l[2]+dx)+.3*k,Y(fy),1.9*k,1.2*k,M.PAW,p,o)};
+  for(const l of legs)if(l[4]){const p=g.part({far:true,pat:patRings(Y(l[1]),Y(-2),k)});const dx=legX(l);g.tube([[X(l[0]+dx),Y(l[1])],[X(l[2]+dx),Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});foot(l,dx,p,{maxY})}
+  const bf=E(D.body);const pBo=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,7)});
+  g.ell(...bf,M.FUR,pBo,{maxY});g.ell(...E(D.sag),M.FUR,pBo,{maxY});g.ell(...E(D.chest),M.FUR,pBo,{maxY});
+  const bellyTop=Y(D.sag[1]+D.sag[3]*.2);for(let y=Math.floor(bellyTop);y<GY;y++)for(let x=0;x<gw;x++){if(g.m[y*gw+x]===M.FUR&&g.p[y*gw+x]===pBo&&x>X(D.haunch[0]+1.5)&&x<X(D.chest[0]+1)){g.m[y*gw+x]=M.BUFF}}
+  const hf=E(D.haunch);const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,3)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const l of legs)if(!l[4]){const dx=legX(l),lx0=X(l[0]+dx),lx1=X(l[2]+dx);const p=g.part({line:V.lines,pat:patRings(Y(l[1]),Y(-2),k,1)});
+    g.tube([[lx0,Y(l[1])],[lx1,Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});const pp=g.part({line:V.lines});if(l[5])g.ell(lx1+.5*k,Y(l[3])-.3*k,2*k,1.5*k,M.PAW,pp);else foot(l,dx,pp,{maxY})}
+  const th=[X(D.chest[0]+2.4),Y(D.chest[1]-2.2),2*k,2.4*k];const pW=g.part({});g.ell(...th,M.WHITE,pW,{only:(m)=>m===M.FUR||m===M.BUFF});
+  const hx=Math.floor(X(D.head[0]))+.5,hy=Math.floor(Y(D.head[1]))+.5;
+  sideHead(g,V,st,hx,hy,D.head,D.cheek,S.ears,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+function sideHead(g,V,st,hx,hy,head,cheek,ears,k){
+  for(const [i,e] of ears.entries()){const pp=g.part({far:i===0});g.tri(hx+e[0]*k,hy+e[1]*k,hx+e[2]*k,hy+e[3]*k,hx+e[4]*k,hy+e[5]*k,M.FUR,pp);
+    g.tri(hx+lerp(e[0],e[2],.3)*k,hy+lerp(e[1],e[3],.3)*k,hx+lerp(e[0],e[2],.75)*k,hy+lerp(e[1],e[3],.75)*k,hx+lerp(lerp(e[0],e[2],.5),e[4],.7)*k,hy+lerp(lerp(e[1],e[3],.5),e[5],.7)*k,M.IEAR,pp)}
+  const pH=g.part({form:[hx,hy,head[2]*k,head[3]*k],line:V.lines,ring:!!st.ring});
+  g.ell(hx,hy,head[2]*k,head[3]*k,M.FUR,pH);g.ell(hx+cheek[0]*k,hy+cheek[1]*k,cheek[2]*k,cheek[3]*k,M.FUR,pH);
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  putHat(g,V,st,hx,hy,pH,SF.crownDx||0);return pH}
+
+// ---------- FLOP (asleep on her side) ----------
+function buildFlop(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side;
+  const L=13+3*F,Hb=5.4+1.6*F;
+  const gw=Math.ceil((2*L+18)*k)+6,gh=Math.ceil((Hb*2+8)*k)+6+(st.hat?6:0);
+  const g=Grid(gw,gh),ox=Math.ceil((L+8)*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k;
+  const tw=st.tail||0;const pT=g.part({pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-2),Y(-1.6)],[X(-L-6),Y(-1.3)],[X(-L-9),Y(-1.6-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  const legs=[[[-L+4,-3],[-L-2.2,-1.5]],[[L-5,-2.8],[L+.4,-1.4]]];
+  for(const [a,b] of legs){const p=g.part({far:true,pat:patRings(0,GY+9,k)});g.tube([[X(a[0]+1.4),Y(a[1]-1)],[X(b[0]+1.6),Y(b[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(b[0]+1.6+(b[0]<0?-.8:.8)),Y(b[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  const bf=[X(0),Y(-Hb+.2-.2*br),(L+.3*br)*k,(Hb+.3*br)*k];const pB=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,9)});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-2.6),(L+1.4)*k,2.8*k,M.FUR,pB,{maxY});
+  for(let y=Math.floor(Y(-3.6-.5*F));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L+4)&&x<X(L-4))g.m[i]=M.BUFF}
+  const hf=[X(-L+5),Y(-Hb*.8),4.6*k,4.4*k];const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const [a,b] of legs){const p=g.part({line:V.lines,pat:patRings(0,GY+9,k,1)});g.tube([[X(a[0]),Y(a[1]-.2)],[X(b[0]),Y(b[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({line:V.lines});g.ell(X(b[0]+(b[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(L+1.4))+.5,hy=Math.floor(Y(-4.4))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:V.lines,ground:GY});
+  g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  flopHat(g,V,st,hx,hy,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5*k};
+}
+function flopHat(g,V,st,hx,hy,k){const C=hatSpec(V,st);if(!C)return;const ch=C.r.length;const pC=g.part({});const cx0=Math.floor(hx+2*k),cy0=Math.floor(hy-4.2*k)-ch+2;
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(cx0+i+Math.floor(j*.5),cy0+j,C.c[c],pC)}})}
+
+// ================= SUPERFAT (from concept/superfat.html) =================
+const SUPER={
+  MEGA:{per:4.6,dome:[0,-24,36,24],spread:[0,-5,39,5.6],haunch:[30,-7.6,8.6,7.6],hfoot:[37,-1.2,2.6,1.3],belly:[0,-13.6,19.5,12.2],fpaw:[5,-1.1,2.1,1.2],sink:6.5,
+    rolls:[[-20,-13,15,8],[20,-13,15,8],[-26,-25,11,7],[26,-25,11,7]],tail:31},
+  COLOSSAL:{per:5.6,dome:[0,-37,57,37],spread:[0,-6,61,7.2],haunch:[48,-10,12,10],hfoot:[58,-1.2,2.6,1.3],belly:[0,-20.4,29,19],fpaw:[5.2,-1.1,2.1,1.2],sink:12,
+    rolls:[[-32,-20,23,12],[32,-20,23,12],[-40,-37,17,10],[40,-37,17,10],[-44,-52,11,7],[44,-52,11,7]],tail:50},
+  PLANETARY:{per:7.4,dome:[0,-93,96,91],spread:[0,-5,46,5.6],haunch:null,hfoot:[31,-1.2,2.6,1.3],belly:[0,-44,46,40],fpaw:[5.2,-1.1,2.1,1.2],sink:22,
+    rolls:[[-52,-45,40,22],[52,-45,40,22],[-66,-80,28,16],[66,-80,28,16],[-60,-112,22,13],[60,-112,22,13]],tail:36},
+};
+// ABSOLUTE UNIT expressed in SUPER terms (the V2 front at F=2), so the sizes blend continuously
+SUPER.ABS={per:3.9,dome:[0,-12.4,20.4,13.4],spread:[0,-4,23.2,6],haunch:[17.8,-4.2,6.2,5.6],hfoot:[21.8,-1.1,2.4,1.2],belly:[0,-7.6,13.4,8.4],fpaw:[5.6,-1.1,2.2,1.2],sink:5.4,rolls:[],tail:20.3};
+SUPER.PLANETARY.haunch=[44,-9,0,0];
+function headDims(V){const S=V.front,G=V.frontGrow||FRONT.grow;return dims(S,G,2)}
+function drawHead(g,V,hx,hy,D,st,k){
+  const S=V.front,ea=S.ear,em=st.ear||'n',back=!!st.back;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k],ring:true,line:true});let tx=ea[4],ty=ea[5];if(em==='g'){tx=ea[4]-2.8;ty=ea[5]+3.4}if(em==='e')ty-=.7;
+    const tiltY=(st.tilt||0)*sd*.7;
+    g.tri(hx+sd*ea[0]*k,hy+(ea[1]+tiltY)*k,hx+sd*ea[2]*k,hy+(ea[3]+tiltY)*k,hx+sd*tx*k,hy+(ty+tiltY*1.6)*k,M.FUR,p);
+    if(!back){const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+(lerp(iy,ty,.15)+tiltY)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+(lerp(ea[3],ty,.28)+tiltY)*k,hx+sd*lerp(ix,tx,.78)*k,hy+(lerp(iy,ty,.78)+tiltY*1.4)*k,M.IEAR,p)}}
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:true,ring:true});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  if(back)g.tpl(BACKHEAD,Math.floor(hx),Math.floor(hy),6,4,{part:pH});else stampBase(g,V,V.face||FACE1,Math.floor(hx),Math.floor(hy),pH);
+  putHat(g,V,st,hx,hy,pH);
+  return pH;
+}
+// SUPERFAT front (sitting); P = interpolated SUPER params
+function buildSuper(V,P,st={}){
+  const k=V.k,D=headDims(V),br=st.br||0,back=!!st.back;
+  const dome=[P.dome[0],P.dome[1]-.25*br,P.dome[2]+.6*br,P.dome[3]+.4*br];
+  const hasH=P.haunch&&P.haunch[2]>1.2;
+  const halfW=Math.max(P.spread[2],hasH?P.haunch[0]+P.haunch[2]:0,P.hfoot[0]+P.hfoot[2],dome[2],P.tail+7)+4;
+  const top=-(dome[1]-dome[3])+8+(st.hat?6:0);
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil(top*k)+8;
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const rollsPx=P.rolls.filter(r=>r[2]>1).map(r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k]);
+  const df=E(dome);const pD=g.part({form:df,bands:true,ground:GY,rolls:rollsPx,pat:patLon(df[0],df[1],df[2],df[3],k,13,{period:P.per})});
+  g.ell(...df,M.FUR,pD,{maxY});g.ell(...E(P.spread),M.FUR,pD,{maxY});
+  const tailAt=(tb)=>{const tf=st.tail||0,tp=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9)],[X(tb+3.6+tf*1.6),Y(-7.2)]];
+    if(k<1.2){tp[4][1]-=.6;tp[5][1]-=1.1}const pT=g.part({ring:true,line:true,pat:patTailF(15,k)});g.tube(tp,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})};
+  if(!back)tailAt(P.tail);
+  if(hasH)for(const sd of [-1,1]){const h=[X(sd*P.haunch[0]),Y(P.haunch[1]),P.haunch[2]*k,P.haunch[3]*k];const p=g.part({form:h,bands:true,ground:GY,line:true,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*P.hfoot[0]),Y(P.hfoot[1]),P.hfoot[2]*k,P.hfoot[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+  if(back)tailAt(-2);
+  else{
+    for(const sd of [-1,1]){if(st.swipe&&sd>0)continue;
+      const f=[X(sd*P.fpaw[0]),Y(P.fpaw[1]),P.fpaw[2]*k,P.fpaw[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+    const bf=E([P.belly[0],P.belly[1]-.15*br,P.belly[2]+.5*br,P.belly[3]+.35*br]);
+    const sp=P.per*k*.9;
+    const pBe=g.part({form:bf,bands:true,ground:GY,rolls:[[bf[0],bf[1]+bf[3]*.3,bf[2]*.82,bf[3]*.55]],pat2:(px,py)=>{const cxs=Math.floor(px/sp),cys=Math.floor(py/(sp*.8));const ox=(cxs+.5+(hsh(cxs,cys,9)-.5)*.5)*sp,oy=(cys+.5)*sp*.8;
+        return hsh(cxs,cys,11)<.2&&((px-ox)**2+(py-oy)**2)<(sp*.3)**2?1:0}});
+    for(let y=Math.floor(bf[1]-bf[3]-2);y<GY;y++)for(let x=Math.floor(bf[0]-bf[2]-2);x<=bf[0]+bf[2]+2;x++){const ux=(x+.5-bf[0])/bf[2],uy=(y+.5-bf[1])/bf[3];const d=Math.sqrt(ux*ux+uy*uy)+(hsh(x>>1,y,17)-.5)*.09+(hsh(x,y>>1,19)-.5)*.05;if(d<1&&g.get(x,y))g.set(x,y,M.BUFF,pBe)}
+    if(st.swipe){const px=X(P.fpaw[0]+3.4),py=Y(-9);const p=g.part({form:[px,py,2.2*k,1.5*k],ring:true,line:true});g.tube([[X(P.fpaw[0]),Y(-2)],[px,py]],1.5*k,1.5*k,M.FUR,p);g.ell(px+.4*k,py-.5*k,2.3*k,1.6*k,M.PAW,p)}}
+  const hyU=dome[1]-dome[3]+P.sink,hx=cx,hy=Math.floor(Y(hyU))+.5;
+  if(!back){const bibOff=D.bib[1]-D.head[1];const bb=[X(0),Y(hyU+bibOff),D.bib[2]*1.15*k,D.bib[3]*1.3*k];const pB=g.part({form:bb,noline:true});g.ell(...bb,M.WHITE,pB)}
+  drawHead(g,V,hx,hy,D,st,k);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+// LOUNGE (the couch photo): a = size factor (START 1, MEGA 2.3, COLOSSAL 3.6, PLANETARY 5.6)
+function buildLounge(V,a,st={}){
+  const k=V.k,D=headDims(V),br=st.br||0;
+  const bar=[0,-7.6*Math.pow(a,.92),14*a,7.6*Math.pow(a,.92)];bar[2]+=.4*br;bar[3]+=.3*br;
+  const hau=[-bar[2]*.52,bar[1]*1.12,bar[3]*.92,bar[3]*.9];
+  const che=[bar[2]*.68,bar[1]*1.16,6.6*Math.pow(a,.72),7.4*Math.pow(a,.8)];
+  const front=che[0]+che[2]+16,back=-(hau[0]-hau[2])+12,top=-(che[1]-che[3])+24;
+  const gw=Math.ceil((front+back)*k)+8,gh=Math.ceil(Math.max(top,-(bar[1]-bar[3])+6)*k)+8;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+3,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k];
+  {const tf=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTailF(14,k)});g.tube([[X(hau[0]-hau[2]*.6),Y(-3)],[X(hau[0]-hau[2]*.7-4),Y(-1.3)],[X(hau[0]-hau[2]*.7-8),Y(-1.2)],[X(hau[0]-hau[2]*.7-10.5+tf*.6),Y(-2.4-tf*1)]],1.25*k,1.05*k,M.FUR,pT,{maxY})}
+  const legY=-2.2,lx0=che[0]+che[2]*.2,kn=st.kn||0;
+  const pLf=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(lx0-1),Y(legY-1.6)],[X(lx0+12.5+kn),Y(legY-.4)]],1.5*k,1.4*k,M.FUR,pLf,{maxY});g.ell(X(lx0+13.2+kn),Y(legY-.3),2.1*k,1.35*k,M.PAW,pLf,{maxY});
+  const bf=E(bar);const pBa=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a),7),rolls:a>1.5?[[bf[0]+bf[2]*.15,bf[1]+bf[3]*.1,bf[2]*.7,bf[3]*.6],[bf[0]-bf[2]*.1,bf[1]+bf[3]*.45,bf[2]*.75,bf[3]*.4]]:null});
+  g.ell(...bf,M.FUR,pBa,{maxY});
+  for(let y=Math.floor(Y(bar[1]+bar[3]*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pBa&&x>X(hau[0])&&x<X(che[0]))g.m[i]=M.BUFF}
+  const hf=E(hau);const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a),5)});g.ell(...hf,M.FUR,pHa,{maxY});
+  g.ell(X(hau[0]-hau[2]*.35),Y(-1.2),2.4*k,1.3*k,M.PAW,g.part({ring:true,line:true}),{maxY});
+  const cf=E(che);const pCh=g.part({form:cf,bands:true,ground:GY,line:true,pat:patSide(cf[0],cf[1],cf[2],cf[3],k*Math.sqrt(a),31)});g.ell(...cf,M.FUR,pCh,{maxY});
+  const pLn=g.part({ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(lx0-2),Y(legY-.6)],[X(lx0+10.5-kn),Y(legY-1.7)]],1.55*k,1.45*k,M.FUR,pLn,{maxY});
+  const pPn=g.part({ring:true,line:true});g.ell(X(lx0+11.4-kn),Y(legY-1.7),2.2*k,1.4*k,M.PAW,pPn,{maxY});
+  const hyU=che[1]-che[3]*(a>1.5?.62:.78)-D.head[3]*.35,hxU=che[0]+che[2]*(a>1.5?.1:.25);
+  const hx=Math.floor(X(hxU))+.5,hy=Math.floor(Y(hyU))+.5;
+  const bibOff=D.bib[1]-D.head[1];const bb=[X(hxU),Y(hyU+bibOff),D.bib[2]*1.1*k,D.bib[3]*1.2*k];const pB=g.part({noline:true});g.ell(...bb,M.WHITE,pB);
+  drawHead(g,V,hx,hy,D,Object.assign({tilt:1},st),k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+// giant FLOP (asleep on her side), a = size factor
+function buildBigFlop(V,a,st={}){
+  const k=V.k,br=st.br||0,S=V.side;const L=13*a,Hb=5.6*Math.pow(a,.95);
+  const gw=Math.ceil((2*L+26)*k)+8,gh=Math.ceil((Hb*2+12)*k)+8+(st.hat?6:0);
+  const g=Grid(gw,gh),ox=Math.ceil((L+13)*k)+3,GY=gh-2,maxY=GY;const X=u=>ox+u*k,Y=v=>GY+v*k;
+  const tw=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-3),Y(-1.5)],[X(-L-7),Y(-1.3)],[X(-L-10),Y(-1.7-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  const legs=[[[-L*.72,-3],[-L*.72-6,-1.5]],[[L*.62,-2.8],[L*.62+5.5,-1.4]]];
+  for(const [p0,p1] of legs){const p=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(p0[0]+1.5),Y(p0[1]-1)],[X(p1[0]+1.6),Y(p1[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(p1[0]+1.6+(p1[0]<0?-.8:.8)),Y(p1[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  const bf=[X(0),Y(-Hb+.2-.25*br),(L+.4*br)*k,(Hb+.35*br)*k];
+  const pB=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a)*.8,9),rolls:[[bf[0],bf[1]+bf[3]*.15,bf[2]*.8,bf[3]*.55],[bf[0]+bf[2]*.1,bf[1]+bf[3]*.5,bf[2]*.85,bf[3]*.35]]});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-3),(L+2)*k,3.2*k,M.FUR,pB,{maxY});
+  for(let y=Math.floor(Y(-Hb*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L*.75)&&x<X(L*.75))g.m[i]=M.BUFF}
+  const hf=[X(-L*.6),Y(-Hb*1.02),Hb*.85*k,Hb*.8*k];const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a)*.8,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const [p0,p1] of legs){const p=g.part({ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(p0[0]),Y(p0[1]-.2)],[X(p1[0]),Y(p1[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({ring:true,line:true});g.ell(X(p1[0]+(p1[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(L+1.2))+.5,hy=Math.floor(Y(-4.4))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0,ring:true});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:true,ring:true,ground:GY});g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  flopHat(g,V,st,hx,hy,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5*k};
+}
+// ---------- SUPERFAT SIDE (gameplay at MEGA and up): the mass on stub legs, the same small head sunk into the front ----------
+const SSIDE={
+  ABS:{body:[0,-12.4,15.6,11.2],sag:[2.6,-4.2,14.4,6.3],haunch:[-10.6,-7.2,6.9,7.3],chest:[11.4,-8.6,7,8],head:[15.6,-13],leg:3.4,a:1,per:3.9},
+  MEGA:{body:[0,-24.5,34,23.5],sag:[3,-9,31,9.5],haunch:[-20,-12.5,12,11.5],chest:[23,-15.5,12.5,14],head:[26.4,-36.4],leg:2.8,a:2.2,per:4.6},
+  COLOSSAL:{body:[0,-37.5,56,36.5],sag:[4,-13,50,13.5],haunch:[-33,-18.5,18,17],chest:[38,-23,19,20],head:[44.4,-56.6],leg:2.4,a:3.6,per:5.6},
+  PLANETARY:{body:[0,-92,95,90],sag:[8,-42,64,40],haunch:[-58,-38,24,24],chest:[60,-50,26,28],head:[76,-141.5],leg:2.2,a:5.8,per:7.4},
+};
+function buildSuperSide(V,P,st={}){
+  const k=V.k,br=st.br||0,S=V.side,a=P.a,fz=P.fz;
+  const head=[0,0,5.6,5.2],cheek=[1,1.9,4.6,3.8];
+  const body=[P.body[0],P.body[1]-.2*br,P.body[2]+.4*br,P.body[3]+.4*br];
+  const back=Math.max(-P.haunch[0]+P.haunch[2],body[2])+16,front=Math.max(P.head[0]+12,body[2]+P.chest[2]*.2,P.chest[0]+P.chest[2])+6;
+  const top=-(body[1]-body[3])+10+(st.hat?6:0);
+  const gw=Math.ceil((back+front)*k)+6,gh=Math.ceil(top*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k];
+  // tail: small, out the back, curling up
+  {const tw=st.tail||0,tb=-body[2],ty=body[1]+body[3]*.3;const tp=[[X(tb+4),Y(ty)],[X(tb-2.5),Y(ty-1)],[X(tb-5.5),Y(ty-3.4)],[X(tb-6+tw*.8),Y(ty-7+Math.abs(tw)*.4)],[X(tb-4.6+tw*1.6),Y(ty-9+Math.abs(tw)*.5)]];
+    const pT=g.part({ring:true,line:true,pat:patTail(10,k)});g.tube(tp,1.35*k,1.05*k,M.FUR,pT)}
+  const legs=[[P.chest[0]*.86,1],[P.chest[0]*.55,0],[P.haunch[0]*.55,1],[P.haunch[0]*.92,0]].map(([lx,near],i)=>{let x1=lx,y1=-1.3;
+    if(st.wf!==undefined&&st.wf>=0){const ph=[0,Math.PI,Math.PI,0][i]+st.wf*Math.PI/2;x1+=Math.sin(ph)*.9;y1-=Math.max(0,Math.cos(ph))*.6}
+    if(st.air){x1+=lx>0?1.2:-1.2;y1-=1}return [lx,-P.leg-1.2,x1,y1,near]});
+  for(const l of legs)if(!l[4]){const p=g.part({far:true,ring:true,line:true,pat:patRings(Y(l[1]),Y(-2),k)});g.tube([[X(l[0]),Y(l[1])],[X(l[2]),Y(l[3])]],1.5*k,1.4*k,M.FUR,p,{maxY});g.ell(X(l[2])+.3*k,Y(Math.min(-1.2,l[3]+.1)),2*k,1.25*k,M.PAW,p,{maxY})}
+  const bf=E(body),pk=k*Math.sqrt(a)*.85;
+  const rw=clamp((fz-1.2)/.8,0,1),sgp=E(P.sag),hp0=[X(P.head[0]),Y(P.head[1])];
+  const rolls=rw>0?[[sgp[0],sgp[1]-sgp[3]*.55,sgp[2]*.92,sgp[3]*.8*rw+.01],[hp0[0]-2*k,hp0[1]+4.5*k,(7+4*rw)*k,(5+2*rw)*k],[sgp[0]-sgp[2]*.25,sgp[1]-sgp[3]*1.5,sgp[2]*.7,sgp[3]*.9*rw+.01]]:null;
+  const pBo=g.part({form:bf,bands:true,ground:GY,rolls,pat:patLon(bf[0],bf[1],bf[2],bf[3],k,13,{period:P.per})});
+  g.ell(...bf,M.FUR,pBo,{maxY});g.ell(...E(P.sag),M.FUR,pBo,{maxY});g.ell(...E(P.chest),M.FUR,pBo,{maxY});
+  // pale belly: the low hanging sag, fuzzy edge
+  {const sg=E(P.sag);for(let y=Math.floor(sg[1]-sg[3]);y<GY;y++)for(let x=Math.floor(sg[0]-sg[2]);x<=sg[0]+sg[2];x++){if(g.pid(x,y)!==pBo||g.get(x,y)!==M.FUR)continue;
+    const ux=(x+.5-sg[0])/(sg[2]*.9),uy=(y+.5-(sg[1]+sg[3]*.35))/(sg[3]*.95);const d=Math.sqrt(ux*ux+uy*uy)+(hsh(x>>1,y,17)-.5)*.1+(hsh(x,y>>1,19)-.5)*.06;if(d<1)g.set(x,y,M.BUFF,pBo)}}
+  const hf=E(P.haunch);const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a)*.7,-1,3)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const l of legs)if(l[4]){const p=g.part({ring:true,line:true,pat:patRings(Y(l[1]),Y(-2),k,1)});g.tube([[X(l[0]),Y(l[1])],[X(l[2]),Y(l[3])]],1.5*k,1.4*k,M.FUR,p,{maxY});const pp=g.part({ring:true,line:true});g.ell(X(l[2])+.4*k,Y(Math.min(-1.2,l[3]+.1)),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(P.head[0]))+.5,hy=Math.floor(Y(P.head[1]))+.5;
+  {const pW=g.part({noline:true});g.ell(hx+1.2*k,hy+5.6*k,3.2*k,2.4*k,M.WHITE,pW,{only:(m)=>m===M.FUR||m===M.BUFF})}
+  sideHead(g,V,Object.assign({ring:true},st),hx,hy,head,cheek,S.ears,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:head[2]*k};
+}
+// ---------- BALL (rolling): stripes and belly rotate, the head stays on top ----------
+function buildBall(V,R,st={}){
+  const k=V.k,rot=st.rot||0,c0=Math.cos(rot),s0=Math.sin(rot),big=R>18,a=Math.max(1,R/15.6);
+  const gw=Math.ceil(2*R+18)+6,gh=Math.ceil(2*R+16)+6+(st.hat?6:0);
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,cy=GY-R;
+  const rp=(px,py)=>{const dx=px-cx,dy=py-cy;return [cx+dx*c0+dy*s0,cy-dx*s0+dy*c0]};
+  const base=patSide(cx,cy,R*1.05,R,k*(big?Math.sqrt(a)*.85:1),7);
+  const pB=g.part({form:[cx,cy,R,R],bands:big,ground:GY,pat:(px,py,s)=>{const q=rp(px,py),v=(q[1]-cy)/R;if(v<-.84&&v>-.93)return 0;return base(q[0],q[1],s)}});
+  g.ell(cx,cy,R,R,M.FUR,pB);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(g.pid(x,y)!==pB)continue;const q=rp(x+.5,y+.5),v=(q[1]-cy)/R,u=(q[0]-cx)/R;if(v>.38&&Math.abs(u)<.86+(hsh(x,y,3)-.5)*.1)g.set(x,y,M.BUFF,pB)}
+  // tucked paws and tail ride round with the body
+  const at=(ang,r)=>[cx+Math.cos(ang)*r,cy+Math.sin(ang)*r];
+  for(const [ang,rr] of [[Math.PI*.38,R*.9],[Math.PI*.62,R*.92]]){const p=at(ang+rot,rr);const pp=g.part({ring:true,line:true});g.ell(p[0],p[1],2.1*k,1.5*k,M.PAW,pp)}
+  {const pts=[];for(let i=0;i<=6;i++){const an=Math.PI*.86+i*.16+rot;pts.push(at(an,R*.96))}const pT=g.part({ring:true,line:true,pat:patTail(10,k)});g.tube(pts,1.3*k,1.05*k,M.FUR,pT)}
+  const hx=Math.floor(cx+R*.6)+.5,hy=Math.floor(cy-R*.66)+.5;
+  sideHead(g,V,Object.assign({ring:true},st),hx,hy,[0,0,5.4,5],[.9,1.8,4.4,3.6],V.side.ears,k);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5.4*k};
+}
+const OLDPAL={[M.EYE]:'#c6b43c',[M.EYED]:'#8f8226',[M.PUP]:'#221a08'};
+const FACE1_OLD=Object.assign({},FACE1,{eyes:{half:{L:[[".kkk",".epe"],-5,-1]},closed:{L:[["....","kkkk"],-5,-1]},wide:{L:[[".kkk",".hee",".epp"],-5,-2]},grump:{L:[["ss..","kk..",".ekk"],-5,-2]},smug:{L:[["k..k",".kk."],-5,-1]}}});
+const SIDE1_OLD=Object.assign({},SIDE1,{base:SIDE1.base.map((r,i)=>i===3?".......tt......":r),eyes:{half:["....k..kkk.....","....e..ep......"],closed:["...............","....k..kkk....."]},eo:-1});
+
+// cute eye / mouth / detail blocks (k=1 head, anchor = head centre pixel)
+const CE={
+  big:{L:[[".EE.","ehpe","eppe",".ee."],-5,-3],R:[[".EE.","ehpe","eppe",".ee."],2,-3]},
+  content:{L:[[".kkk.","k...k"],-6,-1]},
+};
+const CM={
+  cat:[["...m...","..c.c.."],-3,3],
+  w:[[".c.m.c.","..ccc.."],-3,3],
+  blep:[["...m...","..c.c..","...o...","...o..."],-3,3],
+};
+const BLUSH=[["BB.........BB"],-6,1],BLUSH2=[["B.........B"],-5,2];
+const FLUFF=[["ff...............ff"],-9,2,1],FLUFF2=[[".f...............f."],-9,3,1];
+function cuteFace(moods){return Object.assign({},FACE1,{eyes:Object.assign({},FACE1.eyes,CE),mouth:Object.assign({},FACE1.mouth,CM),moods:Object.assign({deadpan:{e:'half',m:'flat'}},moods)})}
+const SIDE_CUTE=Object.assign({},SIDE1,{eyes:Object.assign({},SIDE1.eyes,{big:["....EE.EEE.....","....pp.hpp.....","....ee.epp....."]})});
+const SB=[["BB"],-1,1],SBLEP=[["o"],3,3,1];
+
+const CUTE={
+  C1:{name:'BIG EYES',pitch:'Round shiny eyes with a highlight, soft little mouth. The simplest fix for the "evil" read.',
+    face:cuteFace({cute:{e:'big',m:'cat'},blink:{e:'closed',m:'cat'}}),sideEye:'big'},
+  C2:{name:'BLUSH',pitch:'Big eyes, rosy cheeks and a tiny "w" smile. Reads affectionate at any size.',
+    face:cuteFace({cute:{e:'big',m:'w',x:[BLUSH,BLUSH2]},blink:{e:'content',m:'w',x:[BLUSH,BLUSH2]}}),sideEye:'big',sideExtra:[SB]},
+  C3:{name:'BLEP',pitch:'Keeps her heavy, unimpressed lids, but the tongue is out. Deadpan and adorable at once.',
+    face:cuteFace({cute:{e:'half',m:'blep'},blink:{e:'closed',m:'blep'}}),sideExtra:[SBLEP]},
+  C4:{name:'SLOW BLINK',pitch:'The content-cat slow blink (a cat saying "I like you"), with a faint blush.',
+    face:cuteFace({cute:{e:'content',m:'cat',x:[BLUSH]},blink:{e:'half',m:'cat',x:[BLUSH]}}),sideExtra:[SB]},
+  C5:{name:'BEANS',pitch:'Big eyes, rounder ears, and pink toe beans peeking out under the belly.',
+    face:cuteFace({cute:{e:'big',m:'cat'},blink:{e:'closed',m:'cat'}}),sideEye:'big',roundEars:true,beans:true},
+  C6:{name:'ALL-IN',pitch:'Everything: big shiny eyes, blush, "w" smile, round ears, cheek fluff, toe beans.',
+    face:cuteFace({cute:{e:'big',m:'w',x:[BLUSH,BLUSH2,FLUFF,FLUFF2]},blink:{e:'content',m:'w',x:[BLUSH,BLUSH2,FLUFF,FLUFF2]},deadpan:{e:'half',m:'flat',x:[FLUFF,FLUFF2]}}),sideEye:'big',sideExtra:[SB],roundEars:true,beans:true},
+};
+// ================= VARIANTS =================
+const BASEV={k:1,front:CHUNK_FRONT,side:CHUNK_SIDE,st:{mode:'edge'},lines:false,face:FACE1};
+const VARS={
+  sf:Object.assign({},BASEV,{name:'SUPERFAT (AS SEEN)',pitch:'Exactly the superfat.html sprite: V2 Chunk body, heavy-lidded deadpan, round pupils.'}),
+  v2:Object.assign({},BASEV,{face:FACE1_OLD,sideFace:SIDE1_OLD,st:{mode:'edge',pal:OLDPAL},name:'V2 CHUNK (FIRST LOOK)',pitch:'V2 Chunk with the original small yellow eyes, as first shown.'}),
+};
+for(const [id,c] of Object.entries(CUTE))VARS[id.toLowerCase()]=Object.assign({},BASEV,{face:c.face,sideFace:SIDE_CUTE,sideEye:c.sideEye,sideExtra:c.sideExtra,roundEars:c.roundEars,beans:c.beans,cute:true,name:c.name,pitch:c.pitch});
+VARS.c6.fluff=[FLUFF,FLUFF2];
+const IDS=['sf','v2','c1','c2','c3','c4','c5','c6'];
+
+// ================= SIZE: kg -> fz (0 START, 1 ABSOLUTE UNIT, 2 MEGA, 3 COLOSSAL, 4 PLANETARY) =================
+const FZK=[[7,0],[34,1],[70,2],[140,3],[300,4]];
+function fzOfKg(kg){kg=Math.max(kg||7,1);if(kg<=7)return 0;for(let i=1;i<FZK.length;i++){const [k0,f0]=FZK[i-1],[k1,f1]=FZK[i];if(kg<=k1)return f0+(f1-f0)*Math.log(kg/k0)/Math.log(k1/k0)}return 4}
+const SEG=['ABS','MEGA','COLOSSAL','PLANETARY'];
+const L2=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function lerpRolls(a,b,t){const n=Math.max(a.length,b.length),o=[];for(let i=0;i<n;i++){const A=a[i]||[b[i][0],b[i][1],0,0],B=b[i]||[a[i][0],a[i][1],0,0];o.push(L2(A,B,t))}return o}
+function seg(fz){const f=clamp(fz,1,4),i=Math.min(2,Math.floor(f-1));return [SEG[i],SEG[i+1],f-1-i]}
+function superP(fz){const [a,b,t]=seg(fz),A=SUPER[a],B=SUPER[b];
+  return {per:lerp(A.per,B.per,t),dome:L2(A.dome,B.dome,t),spread:L2(A.spread,B.spread,t),haunch:L2(A.haunch,B.haunch,t),hfoot:L2(A.hfoot,B.hfoot,t),belly:L2(A.belly,B.belly,t),fpaw:L2(A.fpaw,B.fpaw,t),sink:lerp(A.sink,B.sink,t),rolls:lerpRolls(A.rolls,B.rolls,t),tail:lerp(A.tail,B.tail,t)}}
+function sideP(fz){const [a,b,t]=seg(fz),A=SSIDE[a],B=SSIDE[b];return {body:L2(A.body,B.body,t),sag:L2(A.sag,B.sag,t),haunch:L2(A.haunch,B.haunch,t),chest:L2(A.chest,B.chest,t),head:L2(A.head,B.head,t),leg:lerp(A.leg,B.leg,t),a:lerp(A.a,B.a,t),per:lerp(A.per,B.per,t),fz}}
+const FLOPA=[1,1.4615,2.6,4.4,7],LOUNGEA=[1,1.6,2.3,3.6,5.6];
+const pw=(arr,fz)=>{const f=clamp(fz,0,4),i=Math.min(3,Math.floor(f));return lerp(arr[i],arr[i+1],f-i)};
+// reference half-width (sprite px) of each view at fz; the game maps its own size (rx) onto it
+function refW(view,fz){fz=clamp(fz,0,4);
+  if(view==='front'||view==='back')return fz<1?13.2+7.2*fz:superP(fz).dome[2];
+  if(view==='side')return fz<1?10+5.6*fz:sideP(fz).body[2];
+  if(view==='flop')return 13*pw(FLOPA,fz);
+  if(view==='lounge')return 14*pw(LOUNGEA,fz);
+  if(view==='ball')return fz<1?10.5+5.1*fz:sideP(fz).body[2];
+  return 10}
+function refWinv(view,w){let lo=0,hi=4;if(w<=refW(view,0))return 0;if(w>=refW(view,4))return 4;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(refW(view,m)<w)lo=m;else hi=m}return (lo+hi)/2}
+
+// ================= SPRITE CACHE =================
+const CACHE=new Map();
+function cached(key,fn){let s=CACHE.get(key);if(s){CACHE.delete(key);CACHE.set(key,s);return s}s=trim(fn());CACHE.set(key,s);if(CACHE.size>360)CACHE.delete(CACHE.keys().next().value);return s}
+function trim(s){const c=s.img,x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=-1,y1=-1;
+  for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(d[(y*c.width+i)*4+3]){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return Object.assign({},s,{w:1,h:1});
+  const o=mkC(x1-x0+1,y1-y0+1);o.getContext('2d').drawImage(c,-x0,-y0);return Object.assign({},s,{img:o,w:o.width,h:o.height,ax:s.ax-x0,ay:s.ay-y0,hx:s.hx-x0,hy:s.hy-y0})}
+// view: front|back|side|flop|lounge|ball ; st: {br,tail,wf,air,swipe,ear,hat,rot,kn}
+function sprite(id,view,fz,st={}){const V=VARS[id];fz=Math.round(clamp(fz,0,4)*1000)/1000;const hk=st.hat?st.hat.key||'h':'';
+  const key=[id,view,fz,st.br?1:0,st.tail||0,st.wf===undefined?-1:st.wf,st.air?1:0,st.swipe?1:0,st.ear||'n',hk,st.rot||0,st.kn||0].join('|');
+  return cached(key,()=>{const b={br:st.br?1:0,tail:st.tail||0,wf:st.wf,air:st.air,swipe:st.swipe,ear:st.ear,hat:st.hat,back:view==='back',rot:st.rot,kn:st.kn};
+    if(view==='front'||view==='back')return fz<1?buildFront(V,Object.assign(b,{F:2*fz})):buildSuper(V,superP(fz),b);
+    if(view==='side')return fz<1?buildSide(V,Object.assign(b,{F:2*fz})):buildSuperSide(V,sideP(fz),b);
+    if(view==='flop')return fz<1?buildFlop(V,Object.assign(b,{F:2*fz})):buildBigFlop(V,pw(FLOPA,fz),b);
+    if(view==='lounge')return buildLounge(V,pw(LOUNGEA,fz),b);
+    if(view==='ball')return buildBall(V,refW('ball',fz),b);
+  })}
+
+// ================= FACE OVERLAY (eyes + mouth only, flat pixels, anchored at the head centre) =================
+const DEFM={deadpan:{e:'half',m:'flat'},cute:{e:'half',m:'flat'},blink:{e:'closed',m:'flat'},sleep:{e:'closed',m:'flat'},grumpy:{e:'grump',m:'frown'},smug:{e:'smug',m:'smirk'},
+  ecstatic:{e:'wide',m:'open'},sad:{e:'half',m:'frown'},open:{e:'wide',m:'open'},chomp:{e:'closed',m:'open'},grimace:{e:'closed',m:'frown'},side:{e:'side',m:'flat'}};
+const isFlatRows=rows=>rows.every(r=>[...r].every(ch=>ch==='.'||ch===' '||(TCH[ch]!==undefined&&FLAT.has(TCH[ch]))));
+function moodSpec(V,mood){const F=V.face,MO=F.moods||{};
+  if(V.cute){const cu=MO.cute||DEFM.deadpan;
+    if(mood==='deadpan'||mood==='cute')return cu;
+    if(mood==='content')return cu;
+    if(mood==='blink')return MO.blink||DEFM.blink;
+    if(mood==='sleep')return {e:'closed',m:cu.m,x:cu.x};
+    if(mood==='ecstatic')return {e:'big',m:'open',x:cu.x};
+    if(mood==='open')return {e:'big',m:'open'};
+    if(mood==='side')return {e:F.eyes.side?'side':'half',m:cu.m,x:cu.x}}
+  if(mood==='content')return DEFM.smug;
+  return MO[mood]||DEFM[mood]||DEFM.deadpan}
+const FCACHE=new Map();
+function faceFront(id,mood){const key=id+'|F|'+mood;let f=FCACHE.get(key);if(f)return f;
+  const V=VARS[id],F=V.face,ms=moodSpec(V,mood),g=Grid(33,27),hx=16,hy=13;
+  const E=F.eyes[ms.e]||F.eyes.half,[rows,c0,r0]=E.L;g.tpl(rows,hx+c0,hy+r0,0,0,{any:true});
+  const Rr=E.R||[rows.map(r=>r.split('').reverse().join('')),-c0-rows[0].length+1,r0];g.tpl(Rr[0],hx+Rr[1],hy+Rr[2],0,0,{any:true});
+  const Mo=F.mouth[ms.m]||F.mouth.flat;g.tpl(Mo[0],hx+Mo[1],hy+Mo[2],0,0,{any:true});
+  if(ms.x)for(const [xr,xc,xrw] of ms.x)if(isFlatRows(xr))g.tpl(xr,hx+xc,hy+xrw,0,0,{any:true});
+  if(mood==='ecstatic'&&!V.cute){g.dec.push([hx+1,hy+6,PAL.drool]);g.dec.push([hx+1,hy+7,PAL.drool])}
+  f=flatImg(g,V,hx,hy);FCACHE.set(key,f);return f}
+const SIDE_OPEN=[["rr","ro"],2,2];
+function faceSide(id,mood){const key=id+'|S|'+mood;let f=FCACHE.get(key);if(f)return f;
+  const V=VARS[id],SF=V.sideFace||SIDE1,g=Grid(31,25),hx=15,hy=12;
+  const closed=mood==='blink'||mood==='sleep'||mood==='chomp'||mood==='grimace'||(V.cute&&mood==='content'&&V.face.moods.cute&&V.face.moods.cute.e==='content');
+  const ek=closed?'closed':(V.sideEye&&SF.eyes[V.sideEye]&&mood!=='grumpy'?V.sideEye:'half');
+  g.tpl(SF.eyes[ek],hx,hy+SF.eo,SF.ox||6,0,{any:true});
+  if(mood==='grumpy')g.tpl(["kkk.kkkk"],hx-3,hy+SF.eo-1,0,0,{any:true});
+  if(mood==='open'||mood==='chomp'||mood==='ecstatic')g.tpl(SIDE_OPEN[0],hx+SIDE_OPEN[1],hy+SIDE_OPEN[2],0,0,{any:true});
+  else if(V.sideExtra)for(const [xr,xc,xrw] of V.sideExtra)if(isFlatRows(xr))g.tpl(xr,hx+xc,hy+xrw,0,0,{any:true});
+  f=flatImg(g,V,hx,hy);FCACHE.set(key,f);return f}
+function flatImg(g,V,hx,hy){const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data;
+  for(let i=0;i<w*h;i++){const m=g.m[i];if(!m)continue;const c=(V.st.pal&&V.st.pal[m])||MATC[m];if(!c)continue;const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
+  x.putImageData(im,0,0);for(const [dx,dy,c] of g.dec){x.fillStyle=c;x.fillRect(dx,dy,1,1)}
+  return trim({img:cv,ax:hx,ay:hy,hx,hy})}
+return {VARS,IDS,fzOfKg,refW,refWinv,sprite,faceFront,faceSide,CROWNS,PAL};
+})();
+// ================= RANNI SPRITE SETS: ?ranni=sf|v2|c1..c6 routes every Ranni drawing through RVCORE =================
+// No param (or ?ranni=current) = the procedural art below, untouched. Gameplay hitboxes always come from the original RANNI.geom.
+// Shape follows her kg (START -> ABSOLUTE UNIT -> MEGA -> COLOSSAL -> PLANETARY, interpolated); on-screen size follows the
+// caller's rx. One sprite pixel is never smaller than one screen pixel and never bigger than 3: past that the shape steps
+// fatter/thinner instead of stretching her.
+const RV=(()=>{
+  let id=null;try{const q=(new URLSearchParams(location.search).get('ranni')||'').toLowerCase();if(RVCORE.IDS.includes(q))id=q}catch(e){}
+  if(!id)return {on:false,id:'current'};
+  const C=RVCORE,PSMIN=1,PSMAX=3,Q=1.05,TGT={front:.95,back:.95,side:1,flop:1.24,lounge:1.24,ball:1.02};
+  const HK={};const hatOf=h=>{if(!h||h==='none'||!HATSPR[h]||!HATSPR[h].r)return null;return HK[h]||(HK[h]={r:HATSPR[h].r,c:HATSPR[h].c,key:h})};
+  const GEOPH={intro:2,weigh:1,show:1,dream:1,hub:1,win:1,over:1};
+  function viewOf(pose){const ph=phase;
+    if(pose==='recline'||pose==='lounge')return 'lounge';
+    if(pose==='sit')return 'front';
+    if(pose==='roll')return 'ball';
+    if(ph==='weigh'&&(pose==='stand'||pose==='belly'))return 'front';
+    if((ph==='win'||ph==='over')&&(pose==='flop'||pose==='stand'))return 'lounge'; // the couch-photo pose: face to camera, bulk low and wide, clear of the stats card
+    if(pose==='flop'||pose==='belly')return 'flop';
+    return 'side'}
+  function kgOf(o,rx){if(Number.isFinite(o.kg))return o.kg;
+    if(phase==='intro'&&INTRO&&Number.isFinite(INTRO.kg))return INTRO.kg;
+    if(G&&phase!=='title'&&phase!=='design'&&phase!=='meta')return G.kg;
+    return 7*Math.pow(Math.max(rx,4)/16,1.39)}
+  function fit(view,kg,target){const lo=C.refW(view,0),hi=C.refW(view,4);let w=C.refW(view,C.fzOfKg(kg));const p0=target/w;
+    if(p0>PSMAX)w=target/PSMAX;else if(p0<PSMIN)w=target/PSMIN;
+    w=clamp(w,lo,hi);w=clamp(Math.pow(Q,Math.round(Math.log(w)/Math.log(Q))),lo,hi);
+    return {fz:Math.round(C.refWinv(view,w)*1000)/1000,ps:Math.max(PSMIN,target/w)}}
+  const brOf=t=>Math.sin(t*2*Math.PI/2.8)>0?1:0,tailOf=t=>{const p=mod(t,3.2);return p<.25?1:p<.5?0:p<.75?-1:0};
+  function moodOf(face,view){const f=face||'deadpan';
+    if(f==='sparkle')return 'ecstatic';
+    if(view==='lounge'&&f==='deadpan')return 'side';
+    return f}
+  // everything needed to paint (or measure) one Ranni
+  function layout(o,force){
+    const rx=Math.max(3,o.rx||16),sc=o.sc||1,pose=o.pose||'stand',view=force&&force.view||viewOf(pose),kg=kgOf(o,rx),t=o.t||0;
+    const {fz,ps}=force&&force.ps?force:fit(view,kg,rx*sc*TGT[view]);
+    const st={hat:hatOf(o.hat||(o.design||DES).hat)},face=o.face||'deadpan',moving=Math.abs(o.vx||0)>8;let bob=0,jit=0;
+    if(view==='side'){
+      if(pose==='jump'||pose==='fall'||pose==='slam')st.air=1;
+      else if((o.swipe||0)>.3)st.swipe=1;
+      else if(moving){const n=fz<1?4:2,ph=mod(o.walk||0,Math.PI*2);st.wf=Math.floor(ph/(Math.PI*2/n))*(4/n);bob=Math.abs(Math.sin(o.walk||0))>.7?-1:0}
+      else{st.br=brOf(t);if(fz<1.5)st.tail=tailOf(t)}}
+    else if(view==='front'||view==='back'){st.br=brOf(t);st.tail=tailOf(t);st.ear=face==='grumpy'?'g':(face==='ecstatic'||face==='sparkle')?'e':'n';if((o.swipe||0)>.3)st.swipe=1}
+    else if(view==='flop'){st.br=brOf(t);if(fz<1.5)st.tail=tailOf(t*.7);if(pose==='belly')jit=Math.round(Math.sin(t*12)*1)}
+    else if(view==='lounge'){st.br=brOf(t);st.tail=tailOf(t*.8);if(o.knead)st.kn=Math.sin(o.knead)>0?.8:-.8}
+    else if(view==='ball'){const n=12;st.rot=Math.round(mod(o.roll||0,Math.PI*2)/(Math.PI*2/n))%n*(Math.PI*2/n)}
+    const spr=C.sprite(id,view,fz,st);
+    const mood=moodOf(face,view);
+    const fimg=view==='back'?null:(view==='front'||view==='lounge')?C.faceFront(id,mood):C.faceSide(id,mood);
+    return {spr,fimg,ps,sc,view,fz,bob,jit,rx,pose}}
+  function measure(L){const s=L.spr,k=L.ps/L.sc,hx=(s.hx-s.ax)*k,hy=(s.hy-s.ay)*k,hr=s.hr*k,top=-s.ay*k,front=L.view==='front'||L.view==='lounge'||L.view==='back';
+    return {hx,hy,hr,top,mx:front?hx:hx+3.2*k,my:front?hy+3.6*k:hy+2.6*k,by:top/2,ryT:-top/2/.85,ryB:-top/2/.85,bx:(s.w/2-s.ax)*k,rxe:s.w/2*k,w:(s.w-s.ax)*k}}
+  function paint(c,x,y,o,L){const s=L.spr,f=L.fimg,fc=o.facing||1,sq=clamp(o.sq||0,-.4,.45),sx=L.ps*(1+sq*.6),sy=L.ps*(1-sq*.7);
+    c.save();if(o.a!==undefined)c.globalAlpha=o.a;if(o.add)c.globalCompositeOperation='lighter';c.imageSmoothingEnabled=false;
+    c.translate(Math.round(x+L.jit),Math.round(y+L.bob*L.ps));if(fc<0)c.scale(-1,1);
+    c.drawImage(s.img,-s.ax*sx,-s.ay*sy,s.w*sx,s.h*sy);
+    if(f&&f.w>1)c.drawImage(f.img,(s.hx-f.hx-s.ax)*sx,(s.hy-f.hy-s.ay)*sy,f.w*sx,f.h*sy);
+    c.restore()}
+  function wrap(OLD){
+    function draw(c,x,y,o){if(phase==='design')return OLD.draw(c,x,y,o);
+      const L=layout(o),m=measure(L),k=L.ps/L.sc;paint(c,x,y,o,L);
+      return {w:L.spr.w*L.ps,h:L.spr.h*L.ps,ox:L.spr.ax*L.ps,oy:L.spr.ay*L.ps,g:Object.assign(OLD.geom(Math.max(6,o.rx||16),o.pose||'stand'),m),hx:m.hx,hy:m.hy,hr:m.hr,k}}
+    // gameplay (meal, fridge) keeps the original hit geometry; presentation scenes get the drawn sprite's head/mouth/top
+    function geom(rx,pose='stand'){const g=OLD.geom(rx,pose),sc=GEOPH[phase];if(!sc)return g;
+      // the dream wakes her into the recline (drawn rx*.5+6 above the nap's base line): keep her line above that head
+      if(phase==='dream'&&pose==='flop'&&DRM&&DRM.res==='wake'&&DRM.resT>.4){const m=measure(layout({rx,pose:'recline',sc}));return Object.assign(g,m,{hy:m.hy-rx*.5-8+rx*.9})}
+      return Object.assign(g,measure(layout({rx,pose,sc})))}
+    function ghost(c,x,y,o,col){const L=layout(Object.assign({},o,{kg:Number.isFinite(o.kg)?o.kg:PREVIEW_KG,face:'deadpan'})),s=L.spr,ps=L.ps;
+      const gc=mkC(s.w,s.h),g2=gc.getContext('2d');g2.drawImage(s.img,0,0);g2.globalCompositeOperation='source-in';g2.fillStyle=col;g2.fillRect(0,0,s.w,s.h);
+      const dk=mkC(s.w,s.h),g3=dk.getContext('2d');g3.drawImage(s.img,0,0);g3.globalCompositeOperation='source-in';g3.fillStyle='#1c1424';g3.fillRect(0,0,s.w,s.h);
+      const fc=o.facing||1;c.save();c.imageSmoothingEnabled=false;c.translate(Math.round(x),Math.round(y));if(fc<0)c.scale(-1,1);const X=-s.ax*ps,Y=-s.ay*ps,W2=s.w*ps,H2=s.h*ps;
+      c.globalAlpha=o.a===undefined?.6:o.a;for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])c.drawImage(gc,X+dx,Y+dy,W2,H2);
+      c.globalAlpha=1;c.drawImage(dk,X,Y,W2,H2);c.globalAlpha=.18;c.drawImage(gc,X,Y,W2,H2);c.restore();return {w:W2,h:H2}}
+    // photo-shoot turntable: front / side / back sprites by yaw, one shared size so the turn never pops
+    function draw3d(c,x,y,o){const yaw=o.yaw||0,sn=Math.sin(yaw),cs=Math.cos(yaw);let view='front',fc=1;
+      if(sn<-.5)view='back';else if(sn<=.5){view='side';fc=cs>=0?1:-1}
+      const rx=Math.max(6,o.rx||16),sc=o.sc||1,kg=Number.isFinite(o.kg)?o.kg:7,F=fit('front',kg,rx*sc*TGT.front);
+      const fzS=view==='front'||view==='back'?F.fz:C.refWinv('side',C.refW('front',F.fz)*.76),psS=F.ps;
+      const o2={rx,sc,pose:view==='side'?'stand':'sit',face:o.face,t:o.t,kg,hat:o.crown&&o.crown!=='none'?(o.crown===1?'crown':o.crown):'none',facing:fc};
+      const L=layout(o2,{view,fz:Math.round(fzS*1000)/1000,ps:psS});paint(c,x,y,o2,L);return {w:L.spr.w*L.ps,h:L.spr.h*L.ps}}
+    return {geom,draw,ghost,draw3d,vset:id,orig:OLD}}
+  return {on:true,id,wrap}
+})();
 // ================= RANNI: ALL OF HER ART LIVES IN THIS MODULE =================
 // The rest of the game only uses this API, so her style can be swapped cleanly:
 //   RANNI.geom(rx,pose)   -> hit geometry in local coords (feet centre = 0,0, facing right). rx = body radius in screen px.
@@ -784,7 +1468,7 @@ function draw3d(c,x,y,o){
   return {w,h,top,x0,hx:hc[0],hy}
 }
 
-return {geom,draw,ghost,draw3d};
+return RV.on?RV.wrap({geom,draw,ghost,draw3d}):{geom,draw,ghost,draw3d};
 })();
 
 // ================= FOOD =================
@@ -922,7 +1606,7 @@ const HEIR={
 const heir=k=>G&&G.heir[k];
 const HAT_UNLOCK={chef:{t:'Hit a Golden Burger',ok:()=>meta.jackpots>0},party:{t:"Pass Wednesday's weigh-in",ok:()=>meta.bestDay>=3},tophat:{t:'Finish a whole week',ok:()=>meta.weeks>0},beanie:{t:'Play 3 weeks',ok:()=>meta.runs>=3},sunnies:{t:'Reach the street',ok:()=>meta.maxArena>=2},nightcap:{t:'Have a lucid dream',ok:()=>(meta.lucids||0)>0}};
 const hatOK=h=>!HAT_UNLOCK[h]||HAT_UNLOCK[h].ok();
-const RUN_TIPS=['Stop the fridge shelves on matching food: three = FEAST.','Hold two matching shelves, then spin the third again.','Same food twice in a row builds a streak.','Let her dream: the same food twice is a ×3 craving.','Wake her before the nightmares get likely.','Heavier Ranni breaks bigger things. Sit on what she cannot walk through.','Belly flop near shelves: everything on them falls.','Inhale pulls food in, veg too. Aim it.','Too heavy for a shelf? Stand on it anyway. It will give.','The seesaw launches food. The heavier she is, the higher.'];
+const RUN_TIPS=['Three of a food on the fridge reels = FEAST.','Hold two matching reels, then spin the third again.','Same food twice in a row builds a streak.','Let her dream: the same food twice is a ×3 craving.','Wake her before the nightmares get likely.','Heavier Ranni breaks bigger things. Sit on what she cannot walk through.','Belly flop near shelves: everything on them falls.','Inhale pulls food in, veg too. Aim it.','Too heavy for a shelf? Stand on it anyway. It will give.','The seesaw launches food. The heavier she is, the higher.'];
 
 // ================= THOUGHTS (dry, deadpan, adult; never repeat within a run) =================
 const LINES={
@@ -1777,12 +2461,12 @@ function endMeal(){
   startShow();
 }
 
-// ================= THE FRIDGE: SHELF SLOTS (skill stop + luck; her weight wobbles the shelves) =================
-// Three shelves spin sideways. Stop each with a paw swipe (SPACE / click / tap). The middle column decides the next meal:
-// 3 of a food = FEAST ×5 and it rains; 2 = ×2 and more of it; GOLDEN BURGER is wild (2+ = every junk ×3 + heirloom);
-// veg on the line = a healthy meal (more veg). The heavier she is, the more the fridge shakes when she leans in:
-// a stopped shelf can wobble one slot. Odds for a random stop are posted (exact enumeration), plus the wobble chance.
-const FX0=138,FX1=342,FY0=4,FY1=268,SHY=[86,144,202],SWX=164,SWW=152,SLOT=30,PAYX=240;
+// ================= THE FRIDGE: SLOT MACHINE (pure luck; her weight wobbles the reels) =================
+// Three vertical reels. SPIN (SPACE / click / tap); the reels stop by themselves, left to right, on random symbols.
+// The payline decides the next meal: 3 of a food = FEAST ×5 and it rains; 2 = ×2 and more of it; GOLDEN BURGER is wild
+// (2+ = every junk ×3 + heirloom); veg on the line = a healthy meal. After a result: HOLD reels, SPIN AGAIN the rest.
+// The heavier she is, the more the fridge shakes: a stopped reel can wobble one symbol. Odds posted (exact enumeration).
+const FX0=138,FX1=342,FY0=4,FY1=268,PAYX=240,PAYY=118,SRH=40,SRW=48,SRG=6,SRX0=PAYX-(3*SRW+2*SRG)/2,REELX=[0,1,2].map(i=>SRX0+i*(SRW+SRG)+SRW/2),RTOP=PAYY-SRH*1.5,RBOT=PAYY+SRH*1.5,SPINY=222;
 const STRIP_BASE={classic:['pizza','donut','broccoli','cake','fish','fries','gold','burger','icecream','carrot','cheese','pizza'],
  freezer:['icecream','cake','fish','icecream','salad','gold','icecream','cake','fish','celery','icecream','donut'],
  takeaway:['pizza','burger','fries','gold','pizza','broccoli','fries','burger','gold','pizza','carrot','fries']};
@@ -1802,23 +2486,29 @@ function enterFridge(){
   phase='fridge';pt=0;playMusic('shrine');amStop();
   boardId=BOARDS[meta.board]&&boardOK(meta.board)?meta.board:'classic';machineBg=null;
   const st=strips(boardId);
-  FZ={strips:st,odds:slotOdds(st),shelves:st.map((s,i)=>({pos:R()*s.length,v:4.2+G.day*.25+i*.5,state:'spin',hold:false,snapT:0,from:0,to:0,nudge:0,ndir:0})),cur:0,res:null,resT:0,
+  FZ={strips:st,odds:slotOdds(st),shelves:st.map((s,i)=>({pos:Math.floor(R()*s.length),v:0,state:'idle',hold:false,snapT:0,from:0,to:0,nudge:0,ndir:0,lastI:0,kick:0,stopAt:0})),cur:0,res:null,resT:0,st:0,tease:0,
       free:ml('balls')+(heir('sardine')?1:0)+G.bonusBalls,bought:0,open:0,t:0,closing:0,msg:null,msgT:0,paw:null,lean:0,jack:null,stops:0,spins:1};
   G.bonusBalls=0;G.mods={};G.goldMul=0;
 }
 function fzMsg(s,c){FZ.msg=s;FZ.msgC=c;FZ.msgT=2.2}
 function fzReady(){return FZ&&FZ.open>=1&&!FZ.closing&&!FZ.jack}
-// one paw swipe stops the next spinning shelf
-function slotStop(){if(!fzReady())return;const i=FZ.shelves.findIndex(s=>s.state==='spin');if(i<0)return;const s=FZ.shelves[i],n=FZ.strips[i].length;
-  s.state='snap';s.snapT=0;s.from=s.pos;s.to=Math.round(s.pos);s.nudge=R()<nudgeP()?.24:0;s.ndir=R()<.5?-1:1;
-  FZ.paw={i,t:0};FZ.lean=1;FZ.stops++;sfx('swat');sfx('click');shake=Math.max(shake,.6+kgShake()*.5);
+const reelBusy=()=>FZ.shelves.some(s=>s.state!=='stopped'&&s.state!=='idle');
+// one SPIN: every reel that isn't held spins; they stop by themselves, left to right, on random symbols
+function slotSpin(){if(!fzReady()||reelBusy())return;const first=FZ.shelves.every(s=>s.state==='idle');
+  if(!first){if(!FZ.res)return;if(FZ.shelves.every(s=>s.hold)){fzMsg('UNHOLD A REEL','#ff9fd8');sfx('err');return}
+    if(FZ.free>0)FZ.free--;else{const c=spinCost();if(G.treats<c){sfx('err');fzMsg('NOT ENOUGH TREATS','#ff5a7a');return}G.treats-=c;FZ.bought++}FZ.spins++}
+  FZ.res=null;FZ.resT=0;FZ.st=0;FZ.tease=0;let k=0;
+  FZ.shelves.forEach((s,i)=>{if(first||!s.hold){s.state='spin';s.v=12+i*1.2;s.stopAt=.7+k*.42+R()*.3;s.lastI=Math.floor(s.pos);k++}});
+  FZ.paw={t:0};FZ.lean=1;sfx('swat');sfx('drop');shake=Math.max(shake,.6+kgShake()*.5);
   if(!meta.tut.slot){meta.tut.slot=1;saveMeta()}}
-function slotSpinAgain(){if(!fzReady()||!FZ.res||FZ.shelves.some(s=>s.state!=='stopped'))return;if(FZ.shelves.every(s=>s.hold)){fzMsg('UNHOLD A SHELF','#ff9fd8');sfx('err');return}
-  if(FZ.free>0)FZ.free--;else{const c=spinCost();if(G.treats<c){sfx('err');fzMsg('NOT ENOUGH TREATS','#ff5a7a');return}G.treats-=c;FZ.bought++}
-  FZ.res=null;FZ.resT=0;FZ.spins++;for(const s of FZ.shelves){if(!s.hold){s.state='spin';s.v=4.2+G.day*.25+FZ.shelves.indexOf(s)*.5}}sfx('drop')}
-function slotHold(i){if(!FZ||!FZ.res||FZ.closing)return;const s=FZ.shelves[i];if(!s)return;s.hold=!s.hold;sfx(s.hold?'pocket':'click');if(!meta.tut.hold){meta.tut.hold=1;saveMeta()}}
+const slotSpinAgain=slotSpin;
+function slotHold(i){if(!FZ||!FZ.res||FZ.closing||FZ.jack||reelBusy())return;const s=FZ.shelves[i];if(!s)return;s.hold=!s.hold;sfx(s.hold?'pocket':'click');if(!meta.tut.hold){meta.tut.hold=1;saveMeta()}}
 const shelfSym=i=>{const s=FZ.shelves[i],st=FZ.strips[i];return st[mod(Math.round(s.pos),st.length)]};
-function slotResolve(){const syms=[0,1,2].map(shelfSym),e=slotEval(syms);FZ.res=e;FZ.resT=0;
+// two matching junk (or a golden burger) on the first two reels: the last reel spins on, longer (the tease)
+function reelStopped(i){if(i!==1)return;const s2=FZ.shelves[2];if(s2.state!=='spin'&&s2.state!=='runin')return;
+  const a=shelfSym(0),b=shelfSym(1),j=x=>x==='gold'||(FOOD[x]&&FOOD[x].junk);
+  if(j(a)&&j(b)&&(a===b||a==='gold'||b==='gold')){FZ.tease=1;s2.state='spin';s2.stopAt=FZ.st+1.3;s2.v=Math.max(s2.v,16);sfx('drop');sfx('purr')}}
+function slotResolve(){const syms=[0,1,2].map(shelfSym),e=slotEval(syms);FZ.res=e;FZ.resT=0;FZ.tease=0;FZ.shelves.forEach(q=>q.hold=false);
   G.mods=Object.assign({},e.mods);G.stockN=Object.assign({},e.stock);G.feastN=e.feast;G.vegN=e.veg>=3?.3:e.veg===2?.12:e.veg===1?.04:0;G.goldMul=0;
   if(e.kind==='golden'){jackpot(PAYX);return}
   if(e.kind==='feast'){sfx('jack');amSting('feast');flash=.5;flashC='#fff0c0';chroma=.35;shake=5;confetti(80);stop(.12);addTreats(10);fzMsg('FEAST! '+FOOD[e.k].n+' ×5','#ffd23a');FZ.lick=2}
@@ -1830,19 +2520,24 @@ function jackpot(cx){
   const pool=Object.keys(HEIR).filter(k=>!G.heir[k]);let h=null;if(pool.length){h=pick(pool);G.heir[h]=1;if(h==='stash')G.treats+=25;if(!meta.vault.includes(h))meta.vault.push(h)}
   saveMeta();FZ.jack={t:0,heir:h,cx};
   sfx('jack');stop(.2);flash=.9;flashC='#ffffff';chroma=.6;shake=8;confetti(120);setTimeout(()=>sfx('purr'),900);
+  setTimeout(()=>sfx('shrineClear'),1700);setTimeout(()=>sfx('shrineMeow'),3050);
 }
 function collectJack(){if(FZ&&FZ.jack&&FZ.jack.t>1.2){FZ.jack=null;sfx('buff')}}
 function leaveFridge(){if(!FZ||FZ.jack||FZ.closing||FZ.open<1)return;if(!FZ.res)return;FZ.closing=.001}
 function fridgeStep(dt){
   FZ.t+=dt;if(!FZ.closing)FZ.open=Math.min(1,FZ.open+dt/.6);else{FZ.closing+=dt;FZ.open=Math.max(0,1-FZ.closing/.4);if(FZ.closing>.5){G.cur=G.mods;G.curGold=G.goldMul;G.feast=G.feastN||null;G.stock=G.stockN||{};G.vegBoost=G.vegN||0;G.mods={};G.goldMul=0;startMeal();return}}
-  FZ.msgT-=dt;FZ.lean=Math.max(0,FZ.lean-dt*3);FZ.lick=Math.max(0,(FZ.lick||0)-dt);if(FZ.paw){FZ.paw.t+=dt;if(FZ.paw.t>.3)FZ.paw=null}
+  FZ.msgT-=dt;FZ.lean=Math.max(0,FZ.lean-dt*3);FZ.lick=Math.max(0,(FZ.lick||0)-dt);if(FZ.paw){FZ.paw.t+=dt;if(FZ.paw.t>.3)FZ.paw=null}FZ.st+=dt;
   if(FZ.jack){FZ.jack.t+=dt;const j=FZ.jack;if(j.t>.6&&R()<dt*30)parts.push({x:rr(0,W),y:-6,vx:rr(-20,20),vy:rr(60,140),l:3,ml:3,c:'#ffd23a',g:200,s:2,k:'coin'});if(BOT&&j.t>2.5)collectJack();return}
   if(FZ.open<1)return;
-  FZ.shelves.forEach((s,i)=>{const n=FZ.strips[i].length;
-    if(s.state==='spin'){s.pos=(s.pos+s.v*dt)%n;if(R()<dt*s.v)sfx('tick')}
-    else if(s.state==='snap'){s.snapT+=dt;const k=easeOut(clamp(s.snapT/.12,0,1));s.pos=lerp(s.from,s.to,k);if(s.snapT>=.12){if(s.nudge>0){s.state='wob';s.wt=0}else{s.state='stopped';sfx('peg',4+i*3)}}}
-    else if(s.state==='wob'){s.wt+=dt;if(s.wt>s.nudge&&!s.done2){s.done2=1;s.from=s.pos;s.to=s.pos+s.ndir;s.snapT=0;shake=Math.max(shake,2+kgShake());sfx('bonk');sfx('land',.5);txtFx(PAYX,SHY[i]-24,'WOBBLE!','#ffd9b0',.8,1)}
-      if(s.done2){s.snapT+=dt;s.pos=lerp(s.from,s.to,easeOut(clamp(s.snapT/.15,0,1)));if(s.snapT>=.15){s.state='stopped';s.done2=0;s.nudge=0;s.pos=mod(s.to,n);sfx('peg',4+i*3)}}}});
+  FZ.shelves.forEach((s,i)=>{const n=FZ.strips[i].length,pv=FZ.shelves[i-1];s.kick=Math.max(0,s.kick-dt*6);
+    if(s.state==='spin'||s.state==='runin'){s.pos+=s.v*dt;const fi=Math.floor(s.pos);if(fi!==s.lastI){s.lastI=fi;if(i===FZ.shelves.findIndex(q=>q.state==='spin'||q.state==='runin'))sfx('tick')}
+      const pvOK=!pv||pv.state==='stopped'||pv.state==='idle'||pv.state==='wob'||(pv.state==='snap'&&pv.snapT>.15);
+      if(s.state==='spin'&&FZ.st>=s.stopAt&&pvOK){let to=Math.floor(R()*n);while(to<s.pos+2.6)to+=n;s.to=to;s.state='runin'}
+      if(s.state==='runin'&&s.pos>=s.to-1.8){s.state='snap';s.snapT=0;s.from=s.pos;s.dur=3*(s.to-s.pos)/s.v;s.nudge=R()<nudgeP()?.24:0;s.ndir=R()<.5?-1:1}}
+    else if(s.state==='snap'){s.snapT+=dt;const k=clamp(s.snapT/s.dur,0,1);s.pos=lerp(s.from,s.to,easeOut(k));
+      if(k>=1){s.pos=s.to;s.kick=1;sfx('peg',4+i*3);sfx('click');shake=Math.max(shake,.8+kgShake()*.3);if(s.nudge>0){s.state='wob';s.wt=0}else{s.state='stopped';reelStopped(i)}}}
+    else if(s.state==='wob'){s.wt+=dt;if(s.wt>s.nudge&&!s.done2){s.done2=1;s.from=s.pos;s.to=s.pos+s.ndir;s.snapT=0;shake=Math.max(shake,2+kgShake());sfx('bonk');sfx('land',.5);txtFx(REELX[i],RTOP-16,'WOBBLE!','#ffd9b0',.8,1)}
+      if(s.done2){s.snapT+=dt;s.pos=lerp(s.from,s.to,easeOut(clamp(s.snapT/.15,0,1)));if(s.snapT>=.15){s.state='stopped';s.done2=0;s.nudge=0;s.pos=mod(s.to,n);s.kick=1;sfx('peg',4+i*3);reelStopped(i)}}}});
   if(!FZ.res&&FZ.shelves.every(s=>s.state==='stopped')){FZ.resT+=dt;if(FZ.resT>.25)slotResolve()}
   else if(FZ.res)FZ.resT+=dt;
   if(BOT)botFridge(dt);
@@ -1859,32 +2554,33 @@ function drawFridgeStatic(){
   const bc=BOARDS[boardId].col,fx=FX0+10,fy=34,fw=FX1-FX0-20,fh=222;
   rect(fx-2,fy-2,fw+4,fh+4,'#dfe8f0');const ig=ctx.createLinearGradient(0,fy,0,fy+fh);ig.addColorStop(0,mix(bc,'#ffffff',.35));ig.addColorStop(.3,bc);ig.addColorStop(1,mix(bc,'#0a1428',.55));ctx.fillStyle=ig;ctx.fillRect(fx,fy,fw,fh);
   rect(PAYX-8,fy+2,16,3,'#fffbe8');
-  for(let i=0;i<3;i++){const y=SHY[i];rect(fx,y+20,fw,3,'rgba(255,255,255,.55)');rect(fx,y+23,fw,1,'rgba(0,20,40,.3)')}
-  rect(fx+4,fy+fh-24,fw-8,20,'rgba(255,255,255,.18)');rect(fx+4,fy+fh-24,fw-8,1,'rgba(255,255,255,.4)');
 }
 function drawDoorEdge(k){const x1=FX0,x0=FX0-Math.round(16*k);if(x1-x0<2)return;
   ctx.fillStyle='#120c10';ctx.beginPath();ctx.moveTo(x1,FY0-1);ctx.lineTo(x0-1,FY0+6);ctx.lineTo(x0-1,FY1-6);ctx.lineTo(x1,FY1+1);ctx.fill();
   ctx.fillStyle='#d8d0bc';ctx.beginPath();ctx.moveTo(x1,FY0);ctx.lineTo(x0,FY0+7);ctx.lineTo(x0,FY1-7);ctx.lineTo(x1,FY1);ctx.fill();
   if(k>.5){for(const [y,c] of [[70,'#f4f0e8'],[130,'#e8303a'],[190,'#ffd23a']]){const xx=x0+2;rect(xx,y,x1-x0-3,2,'#a8a090');rect(xx+3,y-14,6,14,c);rect(xx+4,y-17,4,3,shade(c,-.3))}}}
 function drawPaw(x,y,sc=1){pxEll(x,y,9*sc,6*sc,'#150d0b');pxEll(x,y,8*sc,5*sc,'#8a7a5e');pxEll(x+1,y-1,6*sc,3.5*sc,'#a8875c');for(let i=0;i<3;i++)pxCirc(x+(i-1)*4*sc+2,y+3*sc,1.6*sc,'#d89a90');pxCirc(x-5*sc,y+1,1.4*sc,'#d89a90')}
-function drawShelves(){const res=FZ.res;
-  for(let i=0;i<3;i++){const s=FZ.shelves[i],st=FZ.strips[i],n=st.length,y=SHY[i],wy=y-16;
-    const wob=s.state==='wob'&&s.wt<s.nudge?Math.round(Math.sin(T*60)*1.5):0;
-    box(SWX-3,wy-3,SWW+6,38,'#7a8a9a');box(SWX-2,wy-2,SWW+4,36,'#c8d4e0');rect(SWX,wy,SWW,32,'#eaf4fc');
-    ctx.save();ctx.beginPath();ctx.rect(SWX,wy,SWW,32);ctx.clip();
-    const spin=s.state==='spin';
-    for(let j=-4;j<=4;j++){const idx=Math.floor(s.pos)+j,x=PAYX+(idx-s.pos)*SLOT+wob,k=st[mod(idx,n)];
-      if(spin&&s.v>3){ctx.globalAlpha=.35;drawFood(k,x-SLOT*.25,y);ctx.globalAlpha=1}
-      const hit=res&&!spin&&Math.abs(x-PAYX)<4&&(res.k===k||k==='gold'&&res.k||res.kind==='golden');
-      drawFood(k,x,y+(hit?Math.round(-Math.abs(Math.sin(T*8))*3):0),{sc:1})}
+function drawShelves(){const res=FZ.res,W3=3*SRW+2*SRG,RHT=RBOT-RTOP;
+  box(SRX0-10,RTOP-10,W3+20,RHT+20,'#2a1608');box(SRX0-8,RTOP-8,W3+16,RHT+16,'#d8a83a');rect(SRX0-7,RTOP-7,W3+14,1,'#fff0b0');rect(SRX0-7,RBOT+6,W3+14,1,'#8a5a18');box(SRX0-4,RTOP-4,W3+8,RHT+8,'#140c18');
+  for(let i=0;i<3;i++){const s=FZ.shelves[i],st=FZ.strips[i],n=st.length,cx=REELX[i],x0=cx-SRW/2;
+    const wob=s.state==='wob'&&s.wt<s.nudge?Math.round(Math.sin(T*60)*1.5):0,kick=Math.round(Math.sin(s.kick*Math.PI)*3);
+    const g=ctx.createLinearGradient(0,RTOP,0,RBOT);g.addColorStop(0,'#9aa6b4');g.addColorStop(.25,'#eef6fc');g.addColorStop(.5,'#ffffff');g.addColorStop(.75,'#eef6fc');g.addColorStop(1,'#9aa6b4');ctx.fillStyle=g;ctx.fillRect(x0,RTOP,SRW,RHT);
+    ctx.save();ctx.beginPath();ctx.rect(x0,RTOP,SRW,RHT);ctx.clip();
+    const spin=s.state==='spin'||s.state==='runin'||(s.state==='snap'&&s.snapT<s.dur*.5);
+    for(let j=-2;j<=2;j++){const idx=Math.floor(s.pos)+j,y=PAYY-(idx-s.pos)*SRH+wob+kick,k=st[mod(idx,n)];
+      if(spin){ctx.globalAlpha=.28;drawFood(k,cx,y-SRH*.35,{sc:2});ctx.globalAlpha=1}
+      const hit=res&&!spin&&Math.abs(y-PAYY)<5&&(res.k===k||k==='gold'&&res.k||res.kind==='golden');
+      drawFood(k,cx,y+(hit?Math.round(-Math.abs(Math.sin(T*8))*3):0),{sc:2})}
+    const sh=ctx.createLinearGradient(0,RTOP,0,RBOT);sh.addColorStop(0,'rgba(12,6,20,.6)');sh.addColorStop(.28,'rgba(12,6,20,0)');sh.addColorStop(.72,'rgba(12,6,20,0)');sh.addColorStop(1,'rgba(12,6,20,.6)');ctx.fillStyle=sh;ctx.fillRect(x0,RTOP,SRW,RHT);
     ctx.restore();
-    // payline frame
-    const pc=res?(res.kind==='feast'||res.kind==='golden'?hslHex(T*300,100,65):res.kind==='pair'?'#ffd23a':res.kind==='healthy'?'#5ac040':'#ffffff'):'#ffd23a';
-    frameRect(PAYX-14,wy-1,28,34,pc);frameRect(PAYX-15,wy-2,30,36,'rgba(0,0,0,.3)');txt('▸',SWX-10,y-3,'#ffd23a',{al:'center'});txt('◂',SWX+SWW+10,y-3,'#ffd23a',{al:'center'});
-    if(s.hold){rect(SWX+SWW-34,wy+1,32,9,'#1a1020');txt('HOLD',SWX+SWW-18,wy+2,'#9cff57',{al:'center',sh:false})}
-    if(FZ.paw&&FZ.paw.i===i){const k=FZ.paw.t/.3,px=lerp(FX0-20,PAYX-24,Math.sin(k*Math.PI));drawPaw(px,y+2,1.2)}
-    if(spin&&i===FZ.shelves.findIndex(q=>q.state==='spin')&&Math.floor(T*4)%2)txt('▸',SWX-10,y-3,'#ffffff',{al:'center'})}
-  if(res&&(res.kind==='feast'))lightRays(PAYX,SHY[1],180,T*200,Math.max(0,1-FZ.resT*.4)*.8,14,1)}
+    if(i<2)rect(x0+SRW,RTOP,SRG,RHT,'#140c18');
+    if(FZ.tease&&i===2&&(s.state==='spin'||s.state==='runin')){const c=hslHex(T*500,100,62);frameRect(x0-2,RTOP-2,SRW+4,RHT+4,c);frameRect(x0-1,RTOP-1,SRW+2,RHT+2,c);glow(cx,PAYY,46,c,.3+.15*Math.sin(T*20))}
+    const can=!!res&&!FZ.closing&&!FZ.jack,hy=RBOT+12,hc=s.hold?'#9cff57':can?'#ffd23a':'#4a4458';
+    box(x0,hy,SRW,15,hc);box(x0+1,hy+1,SRW-2,13,s.hold?'#1e3a14':'#1e1226');txt('HOLD',cx,hy+4,s.hold?'#9cff57':can?'#ffe8a0':'#6a6478',{al:'center',sh:false})}
+  const pc=res?(res.kind==='feast'||res.kind==='golden'?hslHex(T*300,100,65):res.kind==='pair'?'#ffd23a':res.kind==='healthy'?'#5ac040':'#ff7a8a'):'#ff5a7a';
+  frameRect(SRX0-3,PAYY-SRH/2,W3+6,SRH,pc);txt('▸',SRX0-13,PAYY-4,pc,{al:'center'});txt('◂',SRX0+W3+13,PAYY-4,pc,{al:'center'});
+  if(FZ.paw){const k=FZ.paw.t/.3,px=lerp(FX0-20,PAYX-40,Math.sin(k*Math.PI));drawPaw(px,SPINY+14,1.2)}
+  if(res&&(res.kind==='feast'))lightRays(PAYX,PAYY,180,T*200,Math.max(0,1-FZ.resT*.4)*.8,14,1)}
 function drawFridgeMachine(){
   if(!machineBg){machineBg=mkC(W,H);const main=ctx;ctx=machineBg.getContext('2d');ctx.imageSmoothingEnabled=false;try{drawFridgeStatic()}finally{ctx=main}}
   ctx.drawImage(machineBg,0,0);const k=easeInOut(FZ.open);
@@ -1911,7 +2607,7 @@ function drawFridge(){
   txt(G.treats+' TREATS',8,246,'#ff9fd8');if(happyMul()>1.05)txt('HAPPY ×'+(Math.round(happyMul()*10)/10),8,257,'#ff9fd8');
   const rx=350;panel(rx,6,124,258,'#1a1222','#5a8ac0');
   txt(MEALS[G.meal]+' NEXT',rx+62,12,'#ffd9b0',{al:'center'});
-  const O=FZ.odds;txt('RANDOM STOP:',rx+62,24,'#8a90a8',{al:'center'});
+  const O=FZ.odds;txt('ODDS:',rx+62,24,'#8a90a8',{al:'center'});
   txt('FEAST '+pctS(O.feast+O.golden)+' PAIR '+pctS(O.pair),rx+62,33,'#ffe8a0',{al:'center'});txt('VEG LINE '+pctS(O.healthy),rx+62,42,'#9cff57',{al:'center'});
   const np=nudgeP();txt('WOBBLE '+pctS(np),rx+62,53,np>0?'#ffb35a':'#6a6478',{al:'center'});
   txt('NEXT MEAL IS WORTH:',rx+62,66,'#ffffff',{al:'center'});
@@ -1921,13 +2617,15 @@ function drawFridge(){
   if(!rows.length)txt(FZ.res?'NOTHING. SAD.':'...',rx+62,90,'#6a5a7a',{al:'center'});
   rows.slice(0,6).forEach(([k,s,c],i)=>{const y=74+i*20;box(rx+4,y,116,18,c);box(rx+5,y+1,114,16,'#1e1428');drawFood(k,rx+14,y+9);txt(s,rx+25,y+6,'#ffffff')});
   const allStop=FZ.res&&FZ.shelves.every(s=>s.state==='stopped');
-  if(allStop){const fr=FZ.free>0,c=spinCost();btn(rx+4,198,116,30,fr?'SPIN AGAIN\nFREE':'SPIN AGAIN\n'+c+' TREATS',slotSpinAgain,{c:'#ffd23a',dis:!fr&&G.treats<c});if(!meta.tut.hold)txt(touch?'TAP A SHELF: HOLD':'CLICK A SHELF: HOLD',rx+62,188,'#8a90a8',{al:'center'})}
+  {const idle=FZ.shelves.every(s=>s.state==='idle'),fr=FZ.free>0,c=spinCost(),busy=reelBusy()||!!FZ.jack||!!FZ.closing||FZ.open<1;
+    btn(PAYX-62,SPINY,124,30,idle?'SPIN':fr?'SPIN AGAIN\nFREE':'SPIN AGAIN\n'+c+' TREATS',slotSpin,{c:'#ff5a7a',dis:busy||(!idle&&!fr&&G.treats<c),pulse:idle});
+    if(allStop&&!meta.tut.hold){txt('HOLD A REEL,',rx+62,198,'#8a90a8',{al:'center'});txt('SPIN THE REST',rx+62,208,'#8a90a8',{al:'center'})}}
   btn(rx+4,234,116,26,'EAT ▸ '+MEALS[G.meal],leaveFridge,{c:'#9cff57',dis:!allStop||!!FZ.jack||!!FZ.closing,pulse:allStop&&!FZ.jack});
-  if(FZ.msgT>0){ctx.globalAlpha=Math.min(1,FZ.msgT*2);const w=Math.min(200,tw(FZ.msg)+16);panel(PAYX-w/2,SHY[2]+26,w,16,'#1a1020',FZ.msgC);txt(FZ.msg,PAYX,SHY[2]+30,FZ.msgC,{al:'center'});ctx.globalAlpha=1}
+  if(FZ.msgT>0){ctx.globalAlpha=Math.min(1,FZ.msgT*2);const w=Math.min(200,tw(FZ.msg)+16);panel(PAYX-w/2,28,w,16,'#1a1020',FZ.msgC);txt(FZ.msg,PAYX,32,FZ.msgC,{al:'center'});ctx.globalAlpha=1}
   // first time ever: one prompt, gated by doing, then never again
   if(!meta.tut.slot&&FZ.open>=1){rect(-4,0,FX0-20+4,H,'rgba(10,6,14,.82)');rect(FX1+6,0,W-FX1,H,'rgba(10,6,14,.82)');ui=ui.filter(u=>u.x>=FX0&&u.x<=FX1);
-    const y=24,w=150,x=PAYX-w/2;panel(x,y,w,22,'#1a1020','#ffe14a');let kx=x+6;if(!touch)kx+=keyCap(kx,y+4,'SPACE')+4;txt('SWIPE TO STOP',(kx+x+w-4)/2,y+8,'#ffffff',{al:'center'});
-    const ph=(T*1.6)%1;drawPaw(lerp(FX0+6,PAYX-30,Math.sin(ph*Math.PI)),SHY[0]+2,1)}
+    const y=12,w=160,x=PAYX-w/2;panel(x,y,w,22,'#1a1020','#ffe14a');let kx=x+6;if(!touch)kx+=keyCap(kx,y+4,'SPACE')+4;txt('SPIN THE FRIDGE',(kx+x+w-4)/2,y+8,'#ffffff',{al:'center'});
+    const ph=(T*1.6)%1;drawPaw(lerp(FX0+6,PAYX-44,Math.sin(ph*Math.PI)),SPINY+14,1)}
   if(FZ.jack)drawJackpot();
   drawRings();drawParts();drawTexts();drawBigs();drawFly();
 }
@@ -1992,12 +2690,12 @@ function btn(x,y,w,h,label,cb,o={}){
 function arrowRow(x,y,w,label,val,onL,onR,o={}){txt(label,x,y+5,'#c8b8d8');const bx=x+w-116;btn(bx,y,20,18,'◂',onL,{c:o.c||'#ffb35a',quiet:1});txt(val,bx+58,y+5,o.vc||'#ffffff',{al:'center'});btn(bx+96,y,20,18,'▸',onR,{c:o.c||'#ffb35a',quiet:1})}
 // thought bubble (inner voice) — small, never over the HUD
 function bubble(x,y,s,o={}){const lines=wrapT(s,o.w||118);const w=Math.max(...lines.map(l=>tw(l)))+12,h=lines.length*9+7;let bx=clamp(Math.round(x-w/2),4,W-w-4),by=clamp(Math.round(y-h-10),26,H-h-4);
-  const col=o.speech?'#ffffff':'#f4ecdc';
-  if(!o.speech){pxCirc(x+2,by+h+6,2.2,'#140a14');pxCirc(x+2,by+h+6,1.4,col);pxCirc(x-1,by+h+2,3.2,'#140a14');pxCirc(x-1,by+h+2,2.4,col)}
+  const sfB=RV.on&&!o.speech,col=o.speech?'#ffffff':sfB?'#f4f0e8':'#f4ecdc',ink=sfB?'#0b0614':'#140a14';
+  if(!o.speech){pxCirc(x+2,by+h+6,2.2,ink);pxCirc(x+2,by+h+6,1.4,col);pxCirc(x-1,by+h+2,3.2,ink);pxCirc(x-1,by+h+2,2.4,col)}
   else{rect(x-2,by+h,5,3,'#140a14');rect(x-1,by+h,3,2,col);rect(x,by+h+2,1,2,'#140a14')}
-  box(bx-1,by-1,w+2,h+2,'#140a14');box(bx,by,w,h,col);rect(bx+2,by+h-2,w-4,1,'rgba(0,0,0,.08)');
+  box(bx-1,by-1,w+2,h+2,ink);box(bx,by,w,h,col);rect(bx+2,by+h-2,w-4,1,sfB?'#cfc4dc':'rgba(0,0,0,.08)');
   if(o.food){drawFood(o.food,bx+w/2,by+h/2+.5);return}
-  lines.forEach((l,i)=>txt(l,bx+w/2,by+4+i*9,o.speech?'#1a3a6a':'#2a1820',{al:'center',sh:false}))}
+  lines.forEach((l,i)=>txt(l,bx+w/2,by+4+i*9,o.speech?'#1a3a6a':sfB?'#2a1a30':'#2a1820',{al:'center',sh:false}))}
 function foodBubble(x,y,k,t){const w=34,h=22,bx=clamp(x-w/2,4,W-w-4),by=clamp(y-h-10,26,H-h-4);const pul=t<1.5&&Math.floor(t*6)%2;
   pxCirc(x,by+h+6,2.2,'#140a14');pxCirc(x,by+h+6,1.4,'#f4ecdc');box(bx-1,by-1,w+2,h+2,pul?'#ff9fd8':'#140a14');box(bx,by,w,h,'#f4ecdc');drawFood(k,bx+11,by+h/2);txt('×2',bx+26,by+8,'#c8305a',{al:'center',sh:false});
   rect(bx+2,by+h-3,(w-4)*clamp(t/5.5,0,1),1,'#c8305a')}
@@ -2724,7 +3422,7 @@ function botMeal(dt){
   else bot.dir=Math.abs(diff)>5?Math.sign(diff):0;
 }
 function botFridge(dt){if(!FZ||FZ.closing||FZ.open<1||FZ.jack)return;bot.fz-=dt;if(bot.fz>0)return;bot.fz=rr(.15,.5);
-  if(FZ.shelves.some(q=>q.state==='spin')){slotStop();return}
+  if(FZ.shelves.every(q=>q.state==='idle')){slotSpin();return}if(reelBusy())return;
   if(FZ.res&&FZ.shelves.every(q=>q.state==='stopped')){if(bot.extra<1&&FZ.res.kind!=='feast'&&(FZ.free>0||G.treats>=spinCost()+6)){bot.extra++;if(FZ.res.kind==='pair'){const syms=[0,1,2].map(shelfSym);FZ.shelves.forEach((q,i)=>{q.hold=syms[i]===FZ.res.k||syms[i]==='gold'})}slotSpinAgain();return}bot.extra=0;leaveFridge()}}
 
 // ================= INPUT =================
@@ -2746,7 +3444,7 @@ cv.addEventListener('pointerdown',e=>{
   if(phase==='meal'&&!paused&&M&&!M.ev){const tb=TB().find(b=>mx>=b.x-2&&mx<=b.x+36&&my>=b.y-2&&my<=b.y+32);if(tb&&RN){if(tb.k==='swipe')RN.swipeQ=true;else if(tb.k==='down')RN.downQ=true;else{tInh=true;tInhId=e.pointerId}return}if(mx<W/2){stick={id:e.pointerId,x0:mx,y0:my,x:mx,y:my,on:true}}else{rpid=e.pointerId;rdown={x:mx,y:my,t:performance.now(),sw:false};mealPress()}return}
   if(phase==='show'){showSkip();return}
   if(phase==='dream'){if(DRM&&!DRM.res&&my<150)dreamPress();return}
-  if(phase==='fridge'&&FZ){if(FZ.jack){collectJack();return}if(mx>=FX0&&mx<=FX1){if(FZ.shelves.some(q=>q.state==='spin'))slotStop();else if(FZ.res){const i=SHY.findIndex(y=>Math.abs(my-y)<20);if(i>=0)slotHold(i)}}return}
+  if(phase==='fridge'&&FZ){if(FZ.jack){collectJack();return}if(mx>=FX0&&mx<=FX1){const i=REELX.findIndex(x=>Math.abs(mx-x)<=SRW/2+2);if(FZ.res&&i>=0&&my>=RTOP-6&&my<=RBOT+30)slotHold(i);else if(FZ.shelves.every(q=>q.state==='idle'))slotSpin()}return}
   if(phase==='design'&&DZ.photoMode){samplePhoto();return}
 });
 cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'&&!mDown)return;
@@ -2774,7 +3472,7 @@ addEventListener('keydown',e=>{
   if(phase==='meal'){if(e.code==='Escape'||e.code==='KeyP'){togglePause();return}if(paused)return;if(JK.includes(e.code))mealPress();else if(SK.includes(e.code)&&RN)RN.downQ=true;else if((e.code==='KeyX'||e.code==='KeyJ')&&RN)RN.swipeQ=true;return}
   if(phase==='title'&&(e.code==='Enter'||e.code==='Space'))startGame();
   else if(phase==='intro'){INTRO=null;afterIntro()}
-  else if(phase==='fridge'&&FZ){if(FZ.jack){if(e.code==='Enter'||e.code==='Space')collectJack()}else if(e.code==='Space'||e.code==='ArrowDown'||e.code==='KeyX'){if(FZ.shelves.some(q=>q.state==='spin'))slotStop()}else if(e.code==='KeyR')slotSpinAgain();else if(/^Digit[123]$/.test(e.code))slotHold(+e.code[5]-1);else if(e.code==='Enter')leaveFridge()}
+  else if(phase==='fridge'&&FZ){if(FZ.jack){if(e.code==='Enter'||e.code==='Space')collectJack()}else if(e.code==='Space'||e.code==='ArrowDown'||e.code==='KeyX'||e.code==='KeyR'){if(!FZ.res||FZ.resT>.5)slotSpin()}else if(/^Digit[123]$/.test(e.code))slotHold(+e.code[5]-1);else if(e.code==='Enter')leaveFridge()}
   else if(phase==='show'){if(SH&&SH.step==='pick'){if(e.code==='ArrowLeft'||e.code==='KeyA'){SH.sel=mod(SH.sel-1,3);sfx('tick')}else if(e.code==='ArrowRight'||e.code==='KeyD'){SH.sel=mod(SH.sel+1,3);sfx('tick')}else if(e.code==='Space'||e.code==='Enter')showPick(SH.sel)}else if(e.code==='Space'||e.code==='Enter')showSkip()}
   else if(phase==='dream'){if(e.code==='Space'||e.code==='ArrowDown')dreamPress();else if(e.code==='Enter'||e.code==='ArrowUp'){if(DRM&&DRM.res)dreamNext();else dreamWake()}}
   else if(phase==='weigh'&&(e.code==='Enter'||e.code==='Space'))weighNext();
@@ -2788,14 +3486,14 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=false;stick=null;tInh=f
 let last=0;
 function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;try{update(dt);draw()}catch(err){console.error(err)}requestAnimationFrame(frame)}
 window.__FR={get phase(){return phase},get G(){return G},get M(){return M},get RN(){return RN},get FZ(){return FZ},get meta(){return meta},get DES(){return DES},get WI(){return WI},get HUB(){return HUB},get INTRO(){return INTRO},get tally(){return tally},get endInfo(){return endInfo},
-  newRun,startGame,skipIntro(){INTRO=null;afterIntro()},slotStop,slotSpinAgain,slotHold,slotEval,slotOdds,strips,leaveFridge,collectJack,startMeal,endMeal:()=>{if(M){M.t=M.dur}},weighNext,
+  newRun,startGame,skipIntro(){INTRO=null;afterIntro()},slotSpin,slotStop:slotSpin,slotSpinAgain,slotHold,slotEval,slotOdds,strips,leaveFridge,collectJack,startMeal,endMeal:()=>{if(M){M.t=M.dur}},weighNext,
   startShow,showPick,showSkip,showNext,startDream,dreamPress,dreamWake,dreamNext,dreamOdds,dreamRisk,forceDream(k){if(DRM)DRM.force=k},get DRM(){return DRM},get SH(){return SH},get AM(){return AM},amOffline,amMix,ARR,ORCH,ROOMS,LINES,get SAID(){return SAID},COMPARE,cmpFor,physP,bliss,happyMul,moveOK,
   setRoom(id){for(const w in ROOMS){const r=ROOMS[w].find(q=>q.id===id);if(r){G.roomsUsed[w]=ROOMS[w].filter(q=>q!==r).map(q=>q.id).concat([]);G.roomsUsed[w]=G.roomsUsed[w].filter(()=>false);G.roomsUsed[w]=ROOMS[w].filter(q=>q.id!==id).map(q=>q.id);return true}}return false},hubNext,takeBroccoli,endRun,toDesign,toTitle,toMeta,enterFridge,enterHub,startWeigh,
   setKg(v){if(G){G.kg=v;G.kgShown=v;G.peakKg=Math.max(G.peakKg,v);G.arena=arenaOf(v);G.state=stateOf(v)}},setDay(d){if(G){G.day=d;G.dayStartKg=G.kg}},
   forceJack(){if(FZ)jackpot(240)},set bot(v){BOT=v},get bot(){return BOT},set skill(v){botSkill=v},
   step(n,dt=1/60){for(let i=0;i<n;i++)update(dt);draw()},tick(n,dt=1/60){for(let i=0;i<n;i++)update(dt)},draw,
   key(code,down){if(down){keys[code]=true;dispatchEvent(new KeyboardEvent('keydown',{code}))}else{keys[code]=false;dispatchEvent(new KeyboardEvent('keyup',{code}))}},
-  RANNI,BOARDS,get anal(){return anal},get acState(){return AC&&AC.state},TARGETS,ARENAS,rxIn,rxWorld,meta2:()=>meta,resetMeta(){meta=loadMeta();for(const k in meta)delete meta[k];Object.assign(meta,loadMeta.call(null));},clearSave(){try{localStorage.removeItem('fattyRanni.meta');localStorage.removeItem('fattyRanni.cat')}catch(e){}meta=loadMeta();DES=loadDesign()},get ui(){return ui}};
+  RANNI,RVCORE,BOARDS,get anal(){return anal},get acState(){return AC&&AC.state},TARGETS,ARENAS,rxIn,rxWorld,meta2:()=>meta,resetMeta(){meta=loadMeta();for(const k in meta)delete meta[k];Object.assign(meta,loadMeta.call(null));},clearSave(){try{localStorage.removeItem('fattyRanni.meta');localStorage.removeItem('fattyRanni.cat')}catch(e){}meta=loadMeta();DES=loadDesign()},get ui(){return ui}};
 phase='title';playMusic('shrine');
 requestAnimationFrame(frame);
 }

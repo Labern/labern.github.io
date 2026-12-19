@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fatty Ranni · pick her sprite</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0b0614;color:#e8e0f4}
+body{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+header{max-width:1240px;margin:0 auto;padding:22px 16px 4px}
+header .scr{max-width:740px}
+header p{margin:8px 0 0;color:#b8a8d8;text-transform:uppercase;letter-spacing:.5px;font-size:12px}
+header a{color:#9fd0ff}
+#cards{max-width:1240px;margin:0 auto;padding:10px 16px 48px;display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:18px}
+.card{background:#120a20;border:2px solid #2e2248;box-shadow:0 0 0 2px #07040d,0 0 18px rgba(255,95,209,.08);padding:10px;display:flex;flex-direction:column;gap:10px}
+.card:hover{border-color:#4b3470;box-shadow:0 0 0 2px #07040d,0 0 22px rgba(255,95,209,.22)}
+.px{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.play{display:block;align-self:center;width:min(100%,300px);padding:10px 14px;background:#1a0f2e;border:3px solid #ffb35a;box-shadow:0 0 0 2px #07040d,0 0 16px rgba(255,179,90,.35),inset 0 2px 0 rgba(255,255,255,.08);cursor:pointer;text-decoration:none;touch-action:manipulation}
+.play:hover,.play:focus-visible{background:#2a1640;border-color:#ffe48a;box-shadow:0 0 0 2px #07040d,0 0 26px rgba(255,210,120,.6);outline:none}
+.play:active{transform:translateY(2px)}
+.bl{width:100%}
+@media (max-width:600px){#cards{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="scr" id="hd"></div><p>Each card plays the whole game with that Ranni: same levels, music and moves. Her size follows her weight, start fat to planetary. <a href="index.html">Or play the current art.</a></p></header>
+<div id="cards"></div>
+<script>
+'use strict';
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,mod=(a,n)=>((a%n)+n)%n,lerp=(a,b,t)=>a+(b-a)*t;
+function hsh(a,b,s){let h=Math.imul(a|0,374761393)+Math.imul(b|0,668265263)+Math.imul(s|0,1274126177)|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296}
+const h2r=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const r2h=(r,g,b)=>'#'+[r,g,b].map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join('');
+function mix(a,b,t){const A=h2r(a),B=h2r(b);return r2h(lerp(A[0],B[0],t),lerp(A[1],B[1],t),lerp(A[2],B[2],t))}
+const shade=(c,k)=>k>0?mix(c,'#ffffff',k):mix(c,'#000000',-k);
+const mkC=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c};
+const GL={A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],D:[28,18,17,17,17,18,28],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],G:[14,17,16,23,17,17,15],H:[17,17,17,31,17,17,17],I:[14,4,4,4,4,4,14],J:[7,2,2,2,2,18,12],K:[17,18,20,24,20,18,17],L:[16,16,16,16,16,16,31],M:[17,27,21,21,17,17,17],N:[17,17,25,21,19,17,17],O:[14,17,17,17,17,17,14],P:[30,17,17,30,16,16,16],Q:[14,17,17,17,21,18,13],R:[30,17,17,30,20,18,17],S:[15,16,16,14,1,1,30],T:[31,4,4,4,4,4,4],U:[17,17,17,17,17,17,14],V:[17,17,17,17,17,10,4],W:[17,17,17,21,21,21,10],X:[17,17,10,4,10,17,17],Y:[17,17,10,4,4,4,4],Z:[31,1,2,4,8,16,31],
+'0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,2,4,8,31],'3':[31,2,4,2,1,17,14],'4':[2,6,10,18,31,2,2],'5':[31,16,30,1,1,17,14],'6':[6,8,16,30,17,17,14],'7':[31,1,2,4,8,8,8],'8':[14,17,17,14,17,17,14],'9':[14,17,17,15,1,2,12],
+' ':[0,0,0,0,0,0,0],'.':[0,0,0,0,0,12,12],',':[0,0,0,0,12,4,8],'!':[4,4,4,4,4,0,4],'?':[14,17,1,2,4,0,4],':':[0,12,12,0,12,12,0],'-':[0,0,0,31,0,0,0],'+':[0,4,4,31,4,4,0],'×':[0,0,17,10,4,10,17],'%':[24,25,2,4,8,19,3],'/':[1,1,2,4,8,16,16],"'":[4,4,8,0,0,0,0],'"':[10,10,0,0,0,0,0],'(':[2,4,8,8,8,4,2],')':[8,4,2,2,2,4,8],'<':[2,4,8,16,8,4,2],'>':[8,4,2,1,2,4,8],'=':[0,0,31,0,31,0,0],'#':[10,10,31,10,31,10,10],'*':[0,4,21,14,21,4,0],'&':[12,18,20,8,21,18,13],'_':[0,0,0,0,0,0,31],
+'▸':[8,12,14,15,14,12,8],'◂':[2,6,14,30,14,6,2],'♥':[0,10,31,31,14,4,0],'★':[4,4,31,14,14,27,17],'¤':[0,0,13,30,13,0,0],'↓':[4,4,4,21,14,4,0],'↑':[4,14,21,4,4,4,4],'·':[0,0,0,12,12,0,0],'~':[0,0,8,21,2,0,0],'$':[4,15,20,14,5,30,4],'→':[0,4,2,31,2,4,0],'◆':[0,4,14,31,14,4,0],'▼':[0,31,31,14,14,4,0]};
+// ================= HELPERS (same maths as Nine Lives) =================
+
+GL[',']=[0,0,0,0,6,2,4];
+// ================= RANNI SPRITE VARIANTS CORE (ported from concept/cute.html + concept/superfat.html) =================
+const RVCORE=(()=>{
+const PAL={
+  base:'#9a7e60',stripe:'#4b3725',stripe2:'#36271a',white:'#f2eadb',whiteS:'#d2c4ae',buff:'#c9b292',
+  tan:'#d09c62',paw:'#b8a285',nose:'#d4857a',noseD:'#a3594f',eye:'#a9a45e',eyeD:'#7e7b47',pup:'#1b160c',
+  iear:'#dc9c8e',mouth:'#4a2c22',tongue:'#f08ca0',maw:'#5a1c2a',spark:'#ffffff',drool:'#bfe8ff'
+};
+const OUT=mix(PAL.base,'#05030a',.82);          // Nine Lives outline rule
+const M={FUR:1,WHITE:2,BUFF:3,TAN:4,PAW:5,IEAR:6,EYE:7,EYED:8,PUP:9,LID:10,NOSE:11,NOSED:12,MOUTH:13,TONGUE:14,SPARK:15,STRIPE:16,STRIPE2:17,COL:18,MAW:19,WHITES:20,LINE:21};
+const FLAT=new Set([23,24,22,M.EYE,M.EYED,M.PUP,M.LID,M.NOSE,M.NOSED,M.MOUTH,M.TONGUE,M.SPARK,M.COL,M.MAW,M.LINE]);
+const MATC={[M.FUR]:PAL.base,[M.WHITE]:PAL.white,[M.WHITES]:PAL.whiteS,[M.BUFF]:PAL.buff,[M.TAN]:PAL.tan,[M.PAW]:PAL.paw,[M.IEAR]:PAL.iear,[M.EYE]:PAL.eye,[M.EYED]:PAL.eyeD,[M.PUP]:PAL.pup,[M.LID]:'#2e2016',
+  [M.NOSE]:PAL.nose,[M.NOSED]:PAL.noseD,[M.MOUTH]:PAL.mouth,[M.TONGUE]:PAL.tongue,[M.SPARK]:PAL.spark,[M.STRIPE]:PAL.stripe,[M.STRIPE2]:PAL.stripe2,[M.MAW]:PAL.maw,[M.LINE]:mix(PAL.base,'#05030a',.62)};
+MATC[22]=mix(PAL.white,PAL.mouth,.5);MATC[23]='#ee96a6';MATC[24]='#e07a90';
+// template chars -> material
+const TCH={B:23,P:24,c:22,s:M.STRIPE,S:M.STRIPE2,k:M.LID,e:M.EYE,E:M.EYED,p:M.PUP,h:M.SPARK,t:M.TAN,w:M.WHITE,W:M.WHITES,n:M.NOSE,N:M.NOSED,m:M.MOUTH,o:M.TONGUE,r:M.MAW,f:M.FUR,b:M.BUFF,i:M.IEAR,a:M.PAW,l:M.LINE};
+function Grid(w,h){
+  const g={w,h,m:new Uint8Array(w*h),p:new Uint8Array(w*h),s:new Float32Array(w*h),c:{},parts:[null],dec:[]};
+  g.part=o=>{g.parts.push(Object.assign({z:g.parts.length},o));return g.parts.length-1};
+  g.set=(x,y,m,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;const i=y*w+x;g.m[i]=m;if(p!==undefined)g.p[i]=p};
+  g.get=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.m[y*w+x];
+  g.pid=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.p[y*w+x];
+  g.ell=(cx,cy,rx,ry,m,p,o={})=>{const y0=Math.max(0,Math.floor(cy-ry-1)),y1=Math.min(h-1,Math.ceil(cy+ry+1)),x0=Math.max(0,Math.floor(cx-rx-1)),x1=Math.min(w-1,Math.ceil(cx+rx+1));
+    for(let y=y0;y<=y1;y++){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.minY!==undefined&&y<o.minY)continue;for(let x=x0;x<=x1;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1){if(o.only&&!o.only(g.m[y*w+x],g.p[y*w+x]))continue;g.set(x,y,m,p)}}}};
+  g.tri=(ax,ay,bx,by,cx,cy,m,p)=>{for(let y=Math.max(0,Math.floor(Math.min(ay,by,cy))-1);y<=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));y++)for(let x=Math.max(0,Math.floor(Math.min(ax,bx,cx))-1);x<=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));x++){const px=x+.5,py=y+.5;
+    const d1=(px-bx)*(ay-by)-(ax-bx)*(py-by),d2=(px-cx)*(by-cy)-(bx-cx)*(py-cy),d3=(px-ax)*(cy-ay)-(cx-ax)*(py-ay);if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))g.set(x,y,m,p)}};
+  // thick polyline (tail/legs); records arc length in g.s for ring stripes
+  g.tube=(pts,r0,r1,m,p,o={})=>{let L=0;const segs=[];for(let k=0;k<pts.length-1;k++){const l=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);segs.push(l);L+=l}
+    let acc=0;for(let k=0;k<pts.length-1;k++){const [ax,ay]=pts[k],[bx,by]=pts[k+1],n=Math.max(1,Math.ceil(segs[k]/.25));for(let i=0;i<=n;i++){const t=i/n,cx=lerp(ax,bx,t),cy=lerp(ay,by,t),s=acc+segs[k]*t,rad=lerp(r0,r1,s/L);
+      for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){if((x+.5-cx)**2+(y+.5-cy)**2<=rad*rad){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.only&&!o.only(g.get(x,y),g.pid(x,y)))continue;g.set(x,y,m,p);if(x>=0&&y>=0&&x<w&&y<h)g.s[y*w+x]=s/L}}}acc+=segs[k]}};
+  g.col=(x,y,hex,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;g.set(x,y,M.COL,p);g.c[y*w+x]=hex};
+  // stamp a string template; anchor (ax,ay) = pixel of template column ox,row oy; only where predicate holds (default: existing pixel)
+  g.tpl=(rows,ax,ay,ox,oy,o={})=>{rows.forEach((row,j)=>{for(let i=0;i<row.length;i++){const ch=row[i];if(ch==='.'||ch===' ')continue;const x=ax+i-ox,y=ay+j-oy;
+      if(ch==='v'){g.dec.push([x,y,o.wc||'#d8cfc2']);continue}if(ch==='V'){g.dec.push([x,y,o.wc2||'#a89c8c']);continue}
+      if(ch==='x'){if(x>=0&&y>=0&&x<w&&y<h)g.m[y*w+x]=0;continue}
+      if(o.color&&o.color[ch]){g.col(x,y,o.color[ch],o.part);continue}
+      const m=TCH[ch];if(m===undefined)continue;if(!o.any&&!g.get(x,y))continue;g.set(x,y,m,o.part)}})};
+  return g;
+}
+
+// ================= COLOUR PASS =================
+// st.mode 'edge' = Nine Lives cat rule (top-lit rim +18%, bottom rim -20%, far limbs -25%)
+// st.mode 'form' = Nine Lives statue rule (base + shadow ellipse offset down-right + highlight), plus selective inner lines
+const WARM='#fff2d2',COOL='#1c1030';
+function tone(c,t,st){if(!t)return c;if(st.hue){return t>0?mix(c,WARM,t*1.05):mix(c,COOL,-t*1.08)}return shade(c,t)}
+function render(g,st){
+  const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data,col=new Array(w*h);
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,m=g.m[i];if(!m)continue;const P=g.parts[g.p[i]]||{};
+    let c=m===M.COL?g.c[i]:(st.pal&&st.pal[m])||MATC[m];
+    let roll=0;
+    if((m===M.FUR||m===M.BUFF)&&P.rolls){for(const [rx0,ry0,rrx,rry] of P.rolls){const ux=(xx+.5-rx0)/rrx,uy=(y+.5-ry0)/rry;if(uy<.15)continue;const d=Math.sqrt(ux*ux+uy*uy),e=(d-1)*Math.min(rrx,rry);if(e>-.8&&e<.45){roll=1;break}if(e>=.45&&e<1.5){roll=2;break}}}
+    if(m===M.FUR&&P.pat){const s=P.pat(xx+.5,y+.5,g.s[i]);if(s===1)c=PAL.stripe;else if(s===2)c=PAL.stripe2;else if(s===3)c=mix(PAL.base,PAL.stripe,.45);else if(s===4)c=PAL.tan}
+    else if((m===M.BUFF||m===M.PAW||m===M.WHITE)&&P.pat2){const s=P.pat2(xx+.5,y+.5,g.s[i]);if(s===1)c=mix(c,PAL.stripe,.5);else if(s===2)c=mix(c,PAL.stripe,.75)}
+    if(!FLAT.has(m)){let t=0;
+      if(P.bands&&P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;const L=-.42*nx-.62*ny+.66*z;
+        t+=L>.8?.1:L>.45?.03:L>.12?-.07:L>-.18?-.16:-.25;if(!g.get(xx,y-1))t+=.15;else if(!g.get(xx,y+1))t-=.15;if(P.ground!==undefined&&y>=P.ground-1)t-=.08}
+      else if(st.mode==='edge'){if(!g.get(xx,y-1))t+=.18;else if(!g.get(xx,y+1))t-=.2;if(P.far)t-=.25}
+      else{
+        if(P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,d=nx*.5+ny*.86,r2=nx*nx+ny*ny;
+          if(d>.98&&r2>.55)t-=.27;else if(d>.42&&r2>.28)t-=.15;else if(d<-.58&&r2>.42)t+=.1}
+        if(!g.get(xx,y-1))t+=.12;
+        if(P.ground!==undefined&&y>=P.ground-1)t-=.12;
+        if(P.far)t-=.22;
+        if(m===M.WHITE&&t<0)t*=.45}
+      if(roll===1)t-=.3;else if(roll===2)t+=.07;
+      c=tone(c,t,st)}
+    col[i]=c}
+  {const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A||A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.ring&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push(i);break}}}
+    for(const i of add)col[i]=mix(col[i],OUT,.7)}
+  // inner lines: pixels of a part sitting just behind/under a front part flagged .line
+  if(st.mode==='form'){const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A)continue;
+      if(A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.line&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push([i,dy===-1?-.42:-.32]);break}}}
+    for(const [i,t] of add)col[i]=tone(col[i],t,st)}
+  {// soft 1px transition where striped fur meets the pale belly / bib (form mode everywhere, edge mode only on big banded masses)
+    const fr=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(g.m[i]!==M.FUR)continue;for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const mm=g.get(xx+dx,y+dy);if(mm===M.BUFF||mm===M.WHITE){fr.push([i,col[(y+dy)*w+xx+dx]]);break}}}
+    if(st.mode==='form'||g.parts.some(p=>p&&p.bands&&p.form&&p.form[2]>30))for(const [i,c] of fr)col[i]=mix(col[i],c,.42)}
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;let c=col[i];
+    if(!g.m[i]){if(g.get(xx-1,y)||g.get(xx+1,y)||g.get(xx,y-1)||g.get(xx,y+1))c=OUT;else continue}
+    const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
+  x.putImageData(im,0,0);
+  for(const [dx,dy,c] of g.dec){x.fillStyle=c;x.fillRect(dx,dy,1,1)}
+  return cv;
+}
+const CROWNS={
+  nl:{r:["y..y..y","y.yyy.y","yyryryy","yyyyyyy"],c:{y:'#ffd23a',r:'#ff3a5a'}},
+};
+// side body: mackerel stripes drop from the spine and bow backwards round the barrel, thick at the spine, thin and broken toward the belly
+function patSide(cx,cy,rx,ry,k,seed){return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;
+  if(v<-.84)return 2;if(v>.5)return 0;
+  const lo=k<1.2;const ph=(px+1.5*k*(v+1)*(v+1)+(lo?0:.7*k*Math.sin(v*4.2+u*2))+60*k)/((lo?3.6:4.1)*k),f=ph-Math.floor(ph);
+  const wd=lo?(v<-.3?.4:.28):(v<-.4?.42:v<0?.3:.22);if(f<wd){if(v>(lo?.25:-.25)&&hsh(Math.floor(ph),Math.floor((v+1)*2.2),seed)<.4)return 0;return 1}return 0}}
+// front body: the stripes are hoops round an upright torso, seen as U-curves on the flanks, fading before the buff belly
+function patHoop(cx,cy,rx,ry,k,seed,minU=.42,sag=.5){return (px,py)=>{const u=(px-cx)/rx,au=Math.abs(u);if(au<minU)return 0;
+  const lo=k<1.2;const ph=(py-cy-sag*ry*(1-u*u)+(lo?0:.6*k*Math.sin(u*9))+60*k)/((lo?3.4:3.9)*k),f=ph-Math.floor(ph);const wd=lo?(au>.7?.4:.3):(au>.84?.42:au>.66?.32:.24);
+  if(f<wd){if(au<minU+(lo?.12:.2)&&hsh(Math.floor(ph),Math.sign(u)*Math.floor(au*4),seed)<.5)return 0;return 1}return 0}}
+// haunch: arcs wrapping the thigh
+function patHaunch(cx,cy,rx,ry,k,side,seed){if(k<1.2)return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;if(Math.hypot(u,v)<.35)return 0;const ph=(py-cy-side*(px-cx)*.8+60)/3.2,f=ph-Math.floor(ph);return f<.33?1:0};
+  return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry,d=Math.hypot(u,v);if(d<.3)return 0;
+  const ph=(py-cy+side*(px-cx)*.55-.35*ry*u*u*side*side+60*k)/(2.9*k),f=ph-Math.floor(ph);if(f<(d>.75?.42:.3))return hsh(Math.floor(px),Math.floor(py),seed)<.15?0:1;return 0}}
+function patRings(top,bot,k,off=0){return (px,py)=>{if(py>bot)return 0;const ph=(py-top+off*k)/(3.2*k),f=ph-Math.floor(ph);return f<.34?1:0}}
+function patTail(len,k){return (px,py,s)=>{if(s>(k<1.2?.9:.86))return 2;const ph=(s*len)/(2.5*k),f=ph-Math.floor(ph);return f<.42?1:0}}
+// front tail: a few clear rings and a dark tip, so it reads as a tail at any size
+function patTailF(len,k){return (px,py,s)=>{if(s>.9)return 2;if(s<.12)return 0;const ph=(s*len)/(3.2*k),f=ph-Math.floor(ph);return f<.36?1:0}}
+function patSpots(seed,k){return (px,py)=>{if(k>1.2)return 0;const n=hsh(Math.floor(px),Math.floor(py),seed);return n<.012?1:0}}
+const FACE1={
+  base:[
+  ".....................",
+  "........s.s.s........",
+  "........s.s.s........",
+  ".......s..s..s.......",
+  ".........s.s.........",
+  ".....................",
+  "....s.....t.....s....",
+  "...s..tttnnnttt..s...",
+  "..v.s...wwNww...s.v..",
+  ".v.....wwwwwww.....v.",
+  "........wwwww........",
+  ".........www.........",
+  ".........www........."],
+  eyes:{
+    half:{L:[[".kkkk","kEhpE",".eppe"],-6,-2],R:[["kkkk.","EhpEk","eppe."],2,-2]},
+    side:{L:[[".kkkk","khpEE",".ppee"],-6,-2],R:[["kkkk.","hpEEk","ppee."],2,-2]},
+    closed:{L:[[".....","k....",".kkkk"],-6,-2]},
+    wide:{L:[[".EEEE",".ehpe",".eppe","..ee."],-6,-3],R:[["EEEE.","ehpe.","eppe.",".ee.."],2,-3]},
+    grump:{L:[[".kkkk",".kkkk","khpEE"],-6,-2],R:[["kkkk.","kkkk.","hpEEk"],2,-2]},
+    smug:{L:[[".....","k...k",".kkk."],-6,-2]},
+  },
+  mouth:{
+    flat:[["...m...","..ccc.."],-3,3],
+    frown:[["...m...","..mcm..",".c...c."],-3,3],
+    smirk:[["...m.c.","..cmm..","......."],-3,3],
+    open:[["..rrr..","..ror..","...o..."],-3,3],
+    cat:[["...m...","..m.m.."],-3,3],
+  }
+};
+// k=1 side face (3/4 to the right): cols -6..8 (idx=col+6), rows -5..4 (idx=row+5)
+const SIDE1={
+  base:[
+  "...............",
+  ".....s.s.......",
+  "....s.s.s......",
+  "...............",
+  "...............",
+  "..s............",
+  "..s.t..ttwn.vv.",
+  "........wcw.v..",
+  ".......www.....",
+  "..............."],
+  eyes:{half:["...kkk.kkk.....","....Ep.Ehp.....","....ep.epp....."],closed:["...............","...k...........","....kk.kkk....."]},
+  eo:-2
+};
+const FRONT={
+  classic:{head:[0,-21,6.4,5.4],cheek:[4,1.6,3.6,3.2],mound:[0,-10,11.4,10],spread:[0,-4,13.6,4.4],haunch:[10.2,-4.4,4.4,4.4],hfoot:[12.4,-1.1,2.4,1.25],
+    fleg:[3.4,-5.4,1.5],fpaw:[3.6,-1.2,2.1,1.3],belly:[0,-7.6,6.4,5.6],bellyFront:true,bib:[0,-15,3.2,2.5],
+    ear:[-6.6,-2,-1.8,-5,-6.4,-10.2],tail:1},
+  grow:{head:[0,-.7,0,0],cheek:[.3,0,.3,.2],mound:[0,-1.5,3.6,1.6],spread:[0,0,4,.6],haunch:[3.2,0,.8,.6],hfoot:[4,0,0,0],belly:[0,-.6,2.8,1.4],bib:[0,-.5,.3,.1],fpaw:[.6,0,.1,0],fleg:[.6,0,0]}
+};
+const SIDE={
+  classic:{body:[0,-8.2,9.4,6.2],sag:[1.2,-4.8,8,4],haunch:[-6,-6,4.6,5],chest:[6.6,-7.4,4.6,5.2],head:[10.6,-11.4,5,4.6],cheek:[.6,1.4,4,3.4],
+    legs:[[7.4,-4,7.6,-1.3,0],[4.6,-4,4.6,-1.3,1],[-3.6,-4,-3.4,-1.3,0],[-6.6,-4,-6.8,-1.3,1]],tail:[[-9.6,-9],[-11.6,-10.6],[-12.4,-13.4],[-11.6,-16],[-10,-16.8]],
+    ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]},
+  grow:{body:[0,-2,2.8,2.2],sag:[.5,.1,2.8,1],haunch:[-2.1,-.6,1,1],chest:[2.2,-.8,1,1.2],head:[2.4,-1.4,.2,.2],cheek:[.1,0,.2,.1]}
+};
+function gr(a,b,F){return a.map((v,i)=>v+(b&&b[i]||0)*F)}
+function dims(S,G,F){const D={};for(const key in S)D[key]=Array.isArray(S[key])&&typeof S[key][0]==='number'&&G[key]?gr(S[key],G[key],F):S[key];return D}
+function putCrown(g,V,hx,hy,pH,dx=0){const C=V.crown||CROWNS.nl,cw=C.r[0].length,ch=C.r.length;let top=Math.floor(hy);while(g.get(Math.floor(hx),top-1)&&g.pid(Math.floor(hx),top-1)===pH)top--;
+  const pC=g.part({});const ox=Math.floor(hx)-Math.floor(cw/2)+dx,oy=top-ch+1+(C.sink||0);
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(ox+i,oy+j,C.c[c],pC)}})}
+
+const CHUNK_FRONT={head:[0,-19,6.6,5.4],cheek:[4.4,1.8,3.9,3.4],mound:[0,-9.4,13.2,10.2],spread:[0,-4,15.2,4.8],haunch:[11.4,-4.2,4.6,4.4],hfoot:[13.8,-1.1,2.4,1.2],
+  fleg:[4.4,-4,1.4],fpaw:[4.6,-1.1,2.1,1.2],belly:[0,-6.4,7.8,5.6],bellyFront:true,bib:[0,-13.8,3.4,2.3],ear:[-6.8,-2,-1.9,-5,-6.6,-10],tail:1};
+const CHUNK_SIDE={body:[0,-8.4,10,6.8],sag:[1.6,-4.4,8.8,4.3],haunch:[-6.4,-6,4.9,5.3],chest:[7,-7,5,5.6],head:[10.8,-10.2,5.2,4.8],cheek:[.8,1.7,4.2,3.6],
+  legs:[[7.8,-3.4,8,-1.3,0],[5,-3.4,5,-1.3,1],[-3.8,-3.4,-3.6,-1.3,0],[-6.8,-3.4,-7,-1.3,1]],tail:[[-10,-9.2],[-12,-10.6],[-12.8,-13.2],[-12,-15.6],[-10.4,-16.4]],
+  ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]};
+function patLat(cx,cy,rx,ry,k,seed,o={}){const tl=o.tilt||.4,P=(o.period||3.8)*k,ct=Math.cos(tl),stl=Math.sin(tl),lo=k<1.2;
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),s=Math.asin(Yu)*ry,az=Math.atan2(nx,z+.0001),aa=Math.abs(az);
+    if(Yu>.975)return 3;
+    const ph=(s+.22*P*Math.sin(az*5+s*.07)+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph);
+    const wd=aa>1.05?.44:aa>.6?.38:.3;
+    const seg=Math.floor(az*3.2+hsh(n,7,seed)*3),wv=wd*(.75+.5*hsh(n,seg,seed+5));
+    if(f<wv){if(aa<.5&&hsh(n,Math.floor(az*5),seed)<.55)return 0;if(hsh(n,seg,seed+3)<.16)return 0;return 1}return 0}}
+
+// Alternative: bands that run from the spine (top/back) down round the mass, like the barrel in the couch photo
+function patLon(cx,cy,rx,ry,k,seed,o={}){const P=(o.period||4)*k,tl=.35,stl=Math.sin(tl),ct=Math.cos(tl);
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),rr=Math.sqrt(Math.max(.0001,1-Yu*Yu)),az=Math.atan2(nx,z+.0001);
+    // distance along the equator-ish direction, measured on the surface so bands keep their width
+    const u=az*rx*rr,lat=Math.asin(Yu);const wob=.3*P*Math.sin(lat*7+az*2.3+hsh(Math.floor(az*9),1,seed)*3);
+    const ph=(u+wob+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph),aa=Math.abs(az);
+    const wd=(Yu>.5?.46:Yu>0?.4:.32)*(aa<.6?.8:1)*(Yu>.78?Math.max(0,(1-Yu)/.22):1);
+    if(f<wd){if(aa<.5&&Yu<.3&&hsh(n,Math.floor(lat*6),seed)<.6)return 0;if(hsh(n,Math.floor(lat*5+2),seed+7)<.1)return 0;return 1}return 0}}
+// ---------- face base (fur/stripes/muzzle template; eyes + mouth are a separate overlay) ----------
+function stampBase(g,V,F,hx,hy,part){const ox=Math.floor(F.base[0].length/2),oy=Math.floor(F.base.length/2);g.tpl(F.base,hx,hy,ox,oy,{part});
+  if(V.fluff)for(const [rows,c0,r0] of V.fluff)g.tpl(rows,hx+c0,hy+r0,0,0,{part,any:true})}
+const BACKHEAD=["....s.s.s....","...s.s.s.s...","...s.s.s.s...","....s.s.s....",".....s.s.....","............."];
+function hatSpec(V,st){return st.hat||null}
+function putHat(g,V,st,hx,hy,pH,dx=0){const C=hatSpec(V,st);if(!C)return;const cw=C.r[0].length,ch=C.r.length;let top=Math.floor(hy);while(g.get(Math.floor(hx),top-1)&&g.pid(Math.floor(hx),top-1)===pH)top--;
+  const pC=g.part({});const ox=Math.floor(hx)-Math.floor(cw/2)+dx,oy=top-ch+1+(C.sink||0);
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(ox+i,oy+j,C.c[c],pC)}})}
+
+// ---------- FRONT (sitting, facing us; st.back = seen from behind) ----------
+function buildFront(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,em=st.ear||'n',back=!!st.back,S=V.front,D=dims(S,V.frontGrow||FRONT.grow,F);
+  D.mound=[0,D.mound[1]-.12*br,D.mound[2]+.4*br,D.mound[3]+.3*br];D.spread=[0,D.spread[1],D.spread[2]+.45*br,D.spread[3]];D.belly=[0,D.belly[1]-.12*br,D.belly[2]+.45*br,D.belly[3]+.35*br];
+  const halfW=Math.max(D.spread[2],D.haunch[0]+D.haunch[2],D.hfoot[0]+D.hfoot[2],D.haunch[0]+D.haunch[2]*.4+7)+3;
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil((36+F*3)*k)+6+(st.swipe?6:0);
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const hx=cx,hy=Math.floor(Y(D.head[1]))+.5;
+  const ea=S.ear,eMood=em==='g'?1:em==='e'?-1:0;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k]});
+    let tx=ea[4],ty=ea[5];if(eMood===1){tx=ea[4]-2.8;ty=ea[5]+3.4}if(eMood===-1){ty-=.7}
+    if(V.roundEars){const rty=ty+1.3;g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+rty*k,M.FUR,p);g.ell(hx+sd*lerp(tx,lerp(ea[0],ea[2],.5),.22)*k,hy+(rty+1.1)*k,1.7*k,1.5*k,M.FUR,p)}
+    else g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+ty*k,M.FUR,p);
+    if(!back){const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+lerp(iy,ty,.15)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+lerp(ea[3],ty,.28)*k,hx+sd*lerp(ix,tx,.78)*k,hy+lerp(iy,ty,.78)*k,M.IEAR,p)}}
+  const mf=E(D.mound);const pMo=g.part({form:[mf[0],mf[1]+2*k,mf[2]*1.05,mf[3]*1.1],ground:GY,pat:patHoop(mf[0],mf[1],mf[2],mf[3],k,11,back?0:.46,V.hoopSag||.9)});
+  g.ell(...mf,M.FUR,pMo,{maxY});g.ell(...E(D.spread),M.FUR,pMo,{maxY});
+  const tail=(tb)=>{const tf=st.tail||0;
+    const tpts=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9+Math.abs(tf)*.3)],[X(tb+3.6+tf*1.6),Y(-7.2+Math.abs(tf)*.5)]];
+    if(k<1.2){tpts[4][1]-=.6;tpts[5][1]-=1.1}
+    const pT=g.part({line:V.lines,pat:patTailF(15,k)});g.tube(tpts,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})};
+  if(S.tail&&!back)tail(D.haunch[0]+D.haunch[2]*.4);
+  for(const sd of [-1,1]){const h=[X(sd*D.haunch[0]),Y(D.haunch[1]),D.haunch[2]*k,D.haunch[3]*k];
+    const p=g.part({form:h,ground:GY,line:V.lines,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*D.hfoot[0]),Y(D.hfoot[1]),D.hfoot[2]*k,D.hfoot[3]*k];const p=g.part({form:f,ground:GY,line:V.lines});g.ell(...f,M.PAW,p,{maxY})}
+  if(back){tail(-2)}
+  else{let swipeL=null;
+    const drawBelly=()=>{const b=E(D.belly);const p=g.part({form:b,ground:GY,line:V.lines&&S.bellyFront,pat2:patSpots(5,k)});g.ell(...b,M.BUFF,p,{maxY})};
+    if(!S.bellyFront)drawBelly();
+    for(const sd of [-1,1]){const lx=X(sd*D.fleg[0]);const p=g.part({line:V.lines,form:[lx,Y(D.fleg[1]/2),D.fleg[2]*k,-D.fleg[1]/2*k],pat:patRings(Y(D.fleg[1]),Y(-2.2),k,sd>0?1.3:0)});
+      if(st.swipe&&sd>0){swipeL=()=>{const px=X(D.fleg[0]+3.4),py=Y(D.fleg[1]-6.5),pr=g.part({ring:true,line:true,pat:patRings(py,Y(-2.2),k,1.3)});g.tube([[lx-.5*k,Y(D.fleg[1]+.5)],[px,py]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,pr);const pp=g.part({ring:true,line:true,form:[px,py,2.1*k,1.4*k]});g.ell(px+.4*k,py-.6*k,2.2*k,1.6*k,M.PAW,pp)};continue}
+      g.tube([[lx,Y(D.fleg[1])],[lx,Y(-1.6)]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,p,{maxY});
+      const pf=[X(sd*D.fpaw[0]),Y(D.fpaw[1]),D.fpaw[2]*k,D.fpaw[3]*k];const pp=g.part({line:V.lines,form:pf,ground:GY});g.ell(...pf,M.PAW,pp,{maxY})}
+    if(S.bellyFront)drawBelly();
+    if(V.beans)for(const sd of [-1,1]){if(st.swipe&&sd>0)continue;const px=Math.floor(X(sd*(D.fpaw[0]+.2))),pp=g.part({ring:true,line:true});
+      g.tpl([".aaa.","aaaaa","PaPaP","aPPPa"],px,GY-4,2,0,{part:pp,any:true})}
+    const bb=E(D.bib);const pB=g.part({form:[bb[0],bb[1]+bb[3]*.4,bb[2],bb[3]],noline:true});g.ell(bb[0],bb[1],bb[2],bb[3]*1.25,M.WHITE,pB);if(swipeL)swipeL()}
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:V.lines});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  if(back)g.tpl(BACKHEAD,Math.floor(hx),Math.floor(hy),6,4,{part:pH});else stampBase(g,V,V.face||FACE1,Math.floor(hx),Math.floor(hy),pH);
+  putHat(g,V,st,hx,hy,pH);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+
+// ---------- SIDE (gameplay, facing right). st.wf walk frame 0..3, st.air, st.swipe ----------
+function sideLegs(D,st){return D.legs.map((l,i)=>{let [x0,y0,x1,y1,far]=l;
+  if(st.swipe&&i===0)return [x0,y0,x0+3.8,y0-3.2,far,1];
+  if(st.air){if(x0>0){x1+=1.6;y1-=1.6}else{x1-=1.8;y1-=1.1}return [x0,y0,x1,y1,far]}
+  if(st.wf!==undefined&&st.wf>=0){const ph=[0,Math.PI,Math.PI,0][i]+st.wf*Math.PI/2;x1+=Math.sin(ph)*1.3;y1-=Math.max(0,Math.cos(ph))*.9}
+  return [x0,y0,x1,y1,far]})}
+function buildSide(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side,D=dims(S,V.sideGrow||SIDE.grow,F);
+  D.body=[D.body[0],D.body[1]-.12*br,D.body[2]+.3*br,D.body[3]+.3*br];D.sag=[D.sag[0],D.sag[1],D.sag[2]+.35*br,D.sag[3]+.35*br];
+  const back=Math.max(-D.haunch[0]+D.haunch[2],-D.body[0]+D.body[2],13+2.4*F)+1,front=D.head[0]+D.cheek[0]+D.cheek[2]+6;
+  const gw=Math.ceil((back+front)*k)+6,gh=Math.ceil((24+5*F)*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const sh=-2.4*F,lf=F*1.4,legs=sideLegs(D,st);
+  const tw=st.tail||0;const tp=S.tail.map(([x,y],i)=>[X(x+sh+(i>=3?tw*(i-2)*.7:0)),Y(y-F*1.6+(i>=3?Math.abs(tw)*.4:0))]);
+  const pT=g.part({form:[tp[2][0],tp[2][1],2*k,4*k],pat:patTail(10,k)});g.tube(tp,1.35*k,1.05*k,M.FUR,pT);
+  const legX=l=>l[0]<0?sh*.6:lf;
+  const foot=(l,dx,p,o)=>{const fy=Math.min(-1.2,l[3]+.1);g.ell(X(l[2]+dx)+.3*k,Y(fy),1.9*k,1.2*k,M.PAW,p,o)};
+  for(const l of legs)if(l[4]){const p=g.part({far:true,pat:patRings(Y(l[1]),Y(-2),k)});const dx=legX(l);g.tube([[X(l[0]+dx),Y(l[1])],[X(l[2]+dx),Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});foot(l,dx,p,{maxY})}
+  const bf=E(D.body);const pBo=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,7)});
+  g.ell(...bf,M.FUR,pBo,{maxY});g.ell(...E(D.sag),M.FUR,pBo,{maxY});g.ell(...E(D.chest),M.FUR,pBo,{maxY});
+  const bellyTop=Y(D.sag[1]+D.sag[3]*.2);for(let y=Math.floor(bellyTop);y<GY;y++)for(let x=0;x<gw;x++){if(g.m[y*gw+x]===M.FUR&&g.p[y*gw+x]===pBo&&x>X(D.haunch[0]+1.5)&&x<X(D.chest[0]+1)){g.m[y*gw+x]=M.BUFF}}
+  const hf=E(D.haunch);const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,3)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const l of legs)if(!l[4]){const dx=legX(l),lx0=X(l[0]+dx),lx1=X(l[2]+dx);const p=g.part({line:V.lines,pat:patRings(Y(l[1]),Y(-2),k,1)});
+    g.tube([[lx0,Y(l[1])],[lx1,Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});const pp=g.part({line:V.lines});if(l[5])g.ell(lx1+.5*k,Y(l[3])-.3*k,2*k,1.5*k,M.PAW,pp);else foot(l,dx,pp,{maxY})}
+  const th=[X(D.chest[0]+2.4),Y(D.chest[1]-2.2),2*k,2.4*k];const pW=g.part({});g.ell(...th,M.WHITE,pW,{only:(m)=>m===M.FUR||m===M.BUFF});
+  const hx=Math.floor(X(D.head[0]))+.5,hy=Math.floor(Y(D.head[1]))+.5;
+  sideHead(g,V,st,hx,hy,D.head,D.cheek,S.ears,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+function sideHead(g,V,st,hx,hy,head,cheek,ears,k){
+  for(const [i,e] of ears.entries()){const pp=g.part({far:i===0});g.tri(hx+e[0]*k,hy+e[1]*k,hx+e[2]*k,hy+e[3]*k,hx+e[4]*k,hy+e[5]*k,M.FUR,pp);
+    g.tri(hx+lerp(e[0],e[2],.3)*k,hy+lerp(e[1],e[3],.3)*k,hx+lerp(e[0],e[2],.75)*k,hy+lerp(e[1],e[3],.75)*k,hx+lerp(lerp(e[0],e[2],.5),e[4],.7)*k,hy+lerp(lerp(e[1],e[3],.5),e[5],.7)*k,M.IEAR,pp)}
+  const pH=g.part({form:[hx,hy,head[2]*k,head[3]*k],line:V.lines,ring:!!st.ring});
+  g.ell(hx,hy,head[2]*k,head[3]*k,M.FUR,pH);g.ell(hx+cheek[0]*k,hy+cheek[1]*k,cheek[2]*k,cheek[3]*k,M.FUR,pH);
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  putHat(g,V,st,hx,hy,pH,SF.crownDx||0);return pH}
+
+// ---------- FLOP (asleep on her side) ----------
+function buildFlop(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side;
+  const L=13+3*F,Hb=5.4+1.6*F;
+  const gw=Math.ceil((2*L+18)*k)+6,gh=Math.ceil((Hb*2+8)*k)+6+(st.hat?6:0);
+  const g=Grid(gw,gh),ox=Math.ceil((L+8)*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k;
+  const tw=st.tail||0;const pT=g.part({pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-2),Y(-1.6)],[X(-L-6),Y(-1.3)],[X(-L-9),Y(-1.6-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  const legs=[[[-L+4,-3],[-L-2.2,-1.5]],[[L-5,-2.8],[L+.4,-1.4]]];
+  for(const [a,b] of legs){const p=g.part({far:true,pat:patRings(0,GY+9,k)});g.tube([[X(a[0]+1.4),Y(a[1]-1)],[X(b[0]+1.6),Y(b[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(b[0]+1.6+(b[0]<0?-.8:.8)),Y(b[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  const bf=[X(0),Y(-Hb+.2-.2*br),(L+.3*br)*k,(Hb+.3*br)*k];const pB=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,9)});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-2.6),(L+1.4)*k,2.8*k,M.FUR,pB,{maxY});
+  for(let y=Math.floor(Y(-3.6-.5*F));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L+4)&&x<X(L-4))g.m[i]=M.BUFF}
+  const hf=[X(-L+5),Y(-Hb*.8),4.6*k,4.4*k];const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const [a,b] of legs){const p=g.part({line:V.lines,pat:patRings(0,GY+9,k,1)});g.tube([[X(a[0]),Y(a[1]-.2)],[X(b[0]),Y(b[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({line:V.lines});g.ell(X(b[0]+(b[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(L+1.4))+.5,hy=Math.floor(Y(-4.4))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:V.lines,ground:GY});
+  g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  flopHat(g,V,st,hx,hy,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5*k};
+}
+function flopHat(g,V,st,hx,hy,k){const C=hatSpec(V,st);if(!C)return;const ch=C.r.length;const pC=g.part({});const cx0=Math.floor(hx+2*k),cy0=Math.floor(hy-4.2*k)-ch+2;
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(cx0+i+Math.floor(j*.5),cy0+j,C.c[c],pC)}})}
+
+// ================= SUPERFAT (from concept/superfat.html) =================
+const SUPER={
+  MEGA:{per:4.6,dome:[0,-24,36,24],spread:[0,-5,39,5.6],haunch:[30,-7.6,8.6,7.6],hfoot:[37,-1.2,2.6,1.3],belly:[0,-13.6,19.5,12.2],fpaw:[5,-1.1,2.1,1.2],sink:6.5,
+    rolls:[[-20,-13,15,8],[20,-13,15,8],[-26,-25,11,7],[26,-25,11,7]],tail:31},
+  COLOSSAL:{per:5.6,dome:[0,-37,57,37],spread:[0,-6,61,7.2],haunch:[48,-10,12,10],hfoot:[58,-1.2,2.6,1.3],belly:[0,-20.4,29,19],fpaw:[5.2,-1.1,2.1,1.2],sink:12,
+    rolls:[[-32,-20,23,12],[32,-20,23,12],[-40,-37,17,10],[40,-37,17,10],[-44,-52,11,7],[44,-52,11,7]],tail:50},
+  PLANETARY:{per:7.4,dome:[0,-93,96,91],spread:[0,-5,46,5.6],haunch:null,hfoot:[31,-1.2,2.6,1.3],belly:[0,-44,46,40],fpaw:[5.2,-1.1,2.1,1.2],sink:22,
+    rolls:[[-52,-45,40,22],[52,-45,40,22],[-66,-80,28,16],[66,-80,28,16],[-60,-112,22,13],[60,-112,22,13]],tail:36},
+};
+// ABSOLUTE UNIT expressed in SUPER terms (the V2 front at F=2), so the sizes blend continuously
+SUPER.ABS={per:3.9,dome:[0,-12.4,20.4,13.4],spread:[0,-4,23.2,6],haunch:[17.8,-4.2,6.2,5.6],hfoot:[21.8,-1.1,2.4,1.2],belly:[0,-7.6,13.4,8.4],fpaw:[5.6,-1.1,2.2,1.2],sink:5.4,rolls:[],tail:20.3};
+SUPER.PLANETARY.haunch=[44,-9,0,0];
+function headDims(V){const S=V.front,G=V.frontGrow||FRONT.grow;return dims(S,G,2)}
+function drawHead(g,V,hx,hy,D,st,k){
+  const S=V.front,ea=S.ear,em=st.ear||'n',back=!!st.back;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k],ring:true,line:true});let tx=ea[4],ty=ea[5];if(em==='g'){tx=ea[4]-2.8;ty=ea[5]+3.4}if(em==='e')ty-=.7;
+    const tiltY=(st.tilt||0)*sd*.7;
+    g.tri(hx+sd*ea[0]*k,hy+(ea[1]+tiltY)*k,hx+sd*ea[2]*k,hy+(ea[3]+tiltY)*k,hx+sd*tx*k,hy+(ty+tiltY*1.6)*k,M.FUR,p);
+    if(!back){const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+(lerp(iy,ty,.15)+tiltY)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+(lerp(ea[3],ty,.28)+tiltY)*k,hx+sd*lerp(ix,tx,.78)*k,hy+(lerp(iy,ty,.78)+tiltY*1.4)*k,M.IEAR,p)}}
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:true,ring:true});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  if(back)g.tpl(BACKHEAD,Math.floor(hx),Math.floor(hy),6,4,{part:pH});else stampBase(g,V,V.face||FACE1,Math.floor(hx),Math.floor(hy),pH);
+  putHat(g,V,st,hx,hy,pH);
+  return pH;
+}
+// SUPERFAT front (sitting); P = interpolated SUPER params
+function buildSuper(V,P,st={}){
+  const k=V.k,D=headDims(V),br=st.br||0,back=!!st.back;
+  const dome=[P.dome[0],P.dome[1]-.25*br,P.dome[2]+.6*br,P.dome[3]+.4*br];
+  const hasH=P.haunch&&P.haunch[2]>1.2;
+  const halfW=Math.max(P.spread[2],hasH?P.haunch[0]+P.haunch[2]:0,P.hfoot[0]+P.hfoot[2],dome[2],P.tail+7)+4;
+  const top=-(dome[1]-dome[3])+8+(st.hat?6:0);
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil(top*k)+8;
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const rollsPx=P.rolls.filter(r=>r[2]>1).map(r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k]);
+  const df=E(dome);const pD=g.part({form:df,bands:true,ground:GY,rolls:rollsPx,pat:patLon(df[0],df[1],df[2],df[3],k,13,{period:P.per})});
+  g.ell(...df,M.FUR,pD,{maxY});g.ell(...E(P.spread),M.FUR,pD,{maxY});
+  const tailAt=(tb)=>{const tf=st.tail||0,tp=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9)],[X(tb+3.6+tf*1.6),Y(-7.2)]];
+    if(k<1.2){tp[4][1]-=.6;tp[5][1]-=1.1}const pT=g.part({ring:true,line:true,pat:patTailF(15,k)});g.tube(tp,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})};
+  if(!back)tailAt(P.tail);
+  if(hasH)for(const sd of [-1,1]){const h=[X(sd*P.haunch[0]),Y(P.haunch[1]),P.haunch[2]*k,P.haunch[3]*k];const p=g.part({form:h,bands:true,ground:GY,line:true,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*P.hfoot[0]),Y(P.hfoot[1]),P.hfoot[2]*k,P.hfoot[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+  if(back)tailAt(-2);
+  else{
+    for(const sd of [-1,1]){if(st.swipe&&sd>0)continue;
+      const f=[X(sd*P.fpaw[0]),Y(P.fpaw[1]),P.fpaw[2]*k,P.fpaw[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+    const bf=E([P.belly[0],P.belly[1]-.15*br,P.belly[2]+.5*br,P.belly[3]+.35*br]);
+    const sp=P.per*k*.9;
+    const pBe=g.part({form:bf,bands:true,ground:GY,rolls:[[bf[0],bf[1]+bf[3]*.3,bf[2]*.82,bf[3]*.55]],pat2:(px,py)=>{const cxs=Math.floor(px/sp),cys=Math.floor(py/(sp*.8));const ox=(cxs+.5+(hsh(cxs,cys,9)-.5)*.5)*sp,oy=(cys+.5)*sp*.8;
+        return hsh(cxs,cys,11)<.2&&((px-ox)**2+(py-oy)**2)<(sp*.3)**2?1:0}});
+    for(let y=Math.floor(bf[1]-bf[3]-2);y<GY;y++)for(let x=Math.floor(bf[0]-bf[2]-2);x<=bf[0]+bf[2]+2;x++){const ux=(x+.5-bf[0])/bf[2],uy=(y+.5-bf[1])/bf[3];const d=Math.sqrt(ux*ux+uy*uy)+(hsh(x>>1,y,17)-.5)*.09+(hsh(x,y>>1,19)-.5)*.05;if(d<1&&g.get(x,y))g.set(x,y,M.BUFF,pBe)}
+    if(st.swipe){const px=X(P.fpaw[0]+3.4),py=Y(-9);const p=g.part({form:[px,py,2.2*k,1.5*k],ring:true,line:true});g.tube([[X(P.fpaw[0]),Y(-2)],[px,py]],1.5*k,1.5*k,M.FUR,p);g.ell(px+.4*k,py-.5*k,2.3*k,1.6*k,M.PAW,p)}}
+  const hyU=dome[1]-dome[3]+P.sink,hx=cx,hy=Math.floor(Y(hyU))+.5;
+  if(!back){const bibOff=D.bib[1]-D.head[1];const bb=[X(0),Y(hyU+bibOff),D.bib[2]*1.15*k,D.bib[3]*1.3*k];const pB=g.part({form:bb,noline:true});g.ell(...bb,M.WHITE,pB)}
+  drawHead(g,V,hx,hy,D,st,k);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+// LOUNGE (the couch photo): a = size factor (START 1, MEGA 2.3, COLOSSAL 3.6, PLANETARY 5.6)
+function buildLounge(V,a,st={}){
+  const k=V.k,D=headDims(V),br=st.br||0;
+  const bar=[0,-7.6*Math.pow(a,.92),14*a,7.6*Math.pow(a,.92)];bar[2]+=.4*br;bar[3]+=.3*br;
+  const hau=[-bar[2]*.52,bar[1]*1.12,bar[3]*.92,bar[3]*.9];
+  const che=[bar[2]*.68,bar[1]*1.16,6.6*Math.pow(a,.72),7.4*Math.pow(a,.8)];
+  const front=che[0]+che[2]+16,back=-(hau[0]-hau[2])+12,top=-(che[1]-che[3])+24;
+  const gw=Math.ceil((front+back)*k)+8,gh=Math.ceil(Math.max(top,-(bar[1]-bar[3])+6)*k)+8;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+3,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k];
+  {const tf=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTailF(14,k)});g.tube([[X(hau[0]-hau[2]*.6),Y(-3)],[X(hau[0]-hau[2]*.7-4),Y(-1.3)],[X(hau[0]-hau[2]*.7-8),Y(-1.2)],[X(hau[0]-hau[2]*.7-10.5+tf*.6),Y(-2.4-tf*1)]],1.25*k,1.05*k,M.FUR,pT,{maxY})}
+  const legY=-2.2,lx0=che[0]+che[2]*.2,kn=st.kn||0;
+  const pLf=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(lx0-1),Y(legY-1.6)],[X(lx0+12.5+kn),Y(legY-.4)]],1.5*k,1.4*k,M.FUR,pLf,{maxY});g.ell(X(lx0+13.2+kn),Y(legY-.3),2.1*k,1.35*k,M.PAW,pLf,{maxY});
+  const bf=E(bar);const pBa=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a),7),rolls:a>1.5?[[bf[0]+bf[2]*.15,bf[1]+bf[3]*.1,bf[2]*.7,bf[3]*.6],[bf[0]-bf[2]*.1,bf[1]+bf[3]*.45,bf[2]*.75,bf[3]*.4]]:null});
+  g.ell(...bf,M.FUR,pBa,{maxY});
+  for(let y=Math.floor(Y(bar[1]+bar[3]*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pBa&&x>X(hau[0])&&x<X(che[0]))g.m[i]=M.BUFF}
+  const hf=E(hau);const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a),5)});g.ell(...hf,M.FUR,pHa,{maxY});
+  g.ell(X(hau[0]-hau[2]*.35),Y(-1.2),2.4*k,1.3*k,M.PAW,g.part({ring:true,line:true}),{maxY});
+  const cf=E(che);const pCh=g.part({form:cf,bands:true,ground:GY,line:true,pat:patSide(cf[0],cf[1],cf[2],cf[3],k*Math.sqrt(a),31)});g.ell(...cf,M.FUR,pCh,{maxY});
+  const pLn=g.part({ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(lx0-2),Y(legY-.6)],[X(lx0+10.5-kn),Y(legY-1.7)]],1.55*k,1.45*k,M.FUR,pLn,{maxY});
+  const pPn=g.part({ring:true,line:true});g.ell(X(lx0+11.4-kn),Y(legY-1.7),2.2*k,1.4*k,M.PAW,pPn,{maxY});
+  const hyU=che[1]-che[3]*(a>1.5?.62:.78)-D.head[3]*.35,hxU=che[0]+che[2]*(a>1.5?.1:.25);
+  const hx=Math.floor(X(hxU))+.5,hy=Math.floor(Y(hyU))+.5;
+  const bibOff=D.bib[1]-D.head[1];const bb=[X(hxU),Y(hyU+bibOff),D.bib[2]*1.1*k,D.bib[3]*1.2*k];const pB=g.part({noline:true});g.ell(...bb,M.WHITE,pB);
+  drawHead(g,V,hx,hy,D,Object.assign({tilt:1},st),k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:D.head[2]*k};
+}
+// giant FLOP (asleep on her side), a = size factor
+function buildBigFlop(V,a,st={}){
+  const k=V.k,br=st.br||0,S=V.side;const L=13*a,Hb=5.6*Math.pow(a,.95);
+  const gw=Math.ceil((2*L+26)*k)+8,gh=Math.ceil((Hb*2+12)*k)+8+(st.hat?6:0);
+  const g=Grid(gw,gh),ox=Math.ceil((L+13)*k)+3,GY=gh-2,maxY=GY;const X=u=>ox+u*k,Y=v=>GY+v*k;
+  const tw=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-3),Y(-1.5)],[X(-L-7),Y(-1.3)],[X(-L-10),Y(-1.7-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  const legs=[[[-L*.72,-3],[-L*.72-6,-1.5]],[[L*.62,-2.8],[L*.62+5.5,-1.4]]];
+  for(const [p0,p1] of legs){const p=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(p0[0]+1.5),Y(p0[1]-1)],[X(p1[0]+1.6),Y(p1[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(p1[0]+1.6+(p1[0]<0?-.8:.8)),Y(p1[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  const bf=[X(0),Y(-Hb+.2-.25*br),(L+.4*br)*k,(Hb+.35*br)*k];
+  const pB=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a)*.8,9),rolls:[[bf[0],bf[1]+bf[3]*.15,bf[2]*.8,bf[3]*.55],[bf[0]+bf[2]*.1,bf[1]+bf[3]*.5,bf[2]*.85,bf[3]*.35]]});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-3),(L+2)*k,3.2*k,M.FUR,pB,{maxY});
+  for(let y=Math.floor(Y(-Hb*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L*.75)&&x<X(L*.75))g.m[i]=M.BUFF}
+  const hf=[X(-L*.6),Y(-Hb*1.02),Hb*.85*k,Hb*.8*k];const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a)*.8,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const [p0,p1] of legs){const p=g.part({ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(p0[0]),Y(p0[1]-.2)],[X(p1[0]),Y(p1[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({ring:true,line:true});g.ell(X(p1[0]+(p1[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(L+1.2))+.5,hy=Math.floor(Y(-4.4))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0,ring:true});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:true,ring:true,ground:GY});g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});
+  flopHat(g,V,st,hx,hy,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5*k};
+}
+// ---------- SUPERFAT SIDE (gameplay at MEGA and up): the mass on stub legs, the same small head sunk into the front ----------
+const SSIDE={
+  ABS:{body:[0,-12.4,15.6,11.2],sag:[2.6,-4.2,14.4,6.3],haunch:[-10.6,-7.2,6.9,7.3],chest:[11.4,-8.6,7,8],head:[15.6,-13],leg:3.4,a:1,per:3.9},
+  MEGA:{body:[0,-24.5,34,23.5],sag:[3,-9,31,9.5],haunch:[-20,-12.5,12,11.5],chest:[23,-15.5,12.5,14],head:[26.4,-36.4],leg:2.8,a:2.2,per:4.6},
+  COLOSSAL:{body:[0,-37.5,56,36.5],sag:[4,-13,50,13.5],haunch:[-33,-18.5,18,17],chest:[38,-23,19,20],head:[44.4,-56.6],leg:2.4,a:3.6,per:5.6},
+  PLANETARY:{body:[0,-92,95,90],sag:[8,-42,64,40],haunch:[-58,-38,24,24],chest:[60,-50,26,28],head:[76,-141.5],leg:2.2,a:5.8,per:7.4},
+};
+function buildSuperSide(V,P,st={}){
+  const k=V.k,br=st.br||0,S=V.side,a=P.a,fz=P.fz;
+  const head=[0,0,5.6,5.2],cheek=[1,1.9,4.6,3.8];
+  const body=[P.body[0],P.body[1]-.2*br,P.body[2]+.4*br,P.body[3]+.4*br];
+  const back=Math.max(-P.haunch[0]+P.haunch[2],body[2])+16,front=Math.max(P.head[0]+12,body[2]+P.chest[2]*.2,P.chest[0]+P.chest[2])+6;
+  const top=-(body[1]-body[3])+10+(st.hat?6:0);
+  const gw=Math.ceil((back+front)*k)+6,gh=Math.ceil(top*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k];
+  // tail: small, out the back, curling up
+  {const tw=st.tail||0,tb=-body[2],ty=body[1]+body[3]*.3;const tp=[[X(tb+4),Y(ty)],[X(tb-2.5),Y(ty-1)],[X(tb-5.5),Y(ty-3.4)],[X(tb-6+tw*.8),Y(ty-7+Math.abs(tw)*.4)],[X(tb-4.6+tw*1.6),Y(ty-9+Math.abs(tw)*.5)]];
+    const pT=g.part({ring:true,line:true,pat:patTail(10,k)});g.tube(tp,1.35*k,1.05*k,M.FUR,pT)}
+  const legs=[[P.chest[0]*.86,1],[P.chest[0]*.55,0],[P.haunch[0]*.55,1],[P.haunch[0]*.92,0]].map(([lx,near],i)=>{let x1=lx,y1=-1.3;
+    if(st.wf!==undefined&&st.wf>=0){const ph=[0,Math.PI,Math.PI,0][i]+st.wf*Math.PI/2;x1+=Math.sin(ph)*.9;y1-=Math.max(0,Math.cos(ph))*.6}
+    if(st.air){x1+=lx>0?1.2:-1.2;y1-=1}return [lx,-P.leg-1.2,x1,y1,near]});
+  for(const l of legs)if(!l[4]){const p=g.part({far:true,ring:true,line:true,pat:patRings(Y(l[1]),Y(-2),k)});g.tube([[X(l[0]),Y(l[1])],[X(l[2]),Y(l[3])]],1.5*k,1.4*k,M.FUR,p,{maxY});g.ell(X(l[2])+.3*k,Y(Math.min(-1.2,l[3]+.1)),2*k,1.25*k,M.PAW,p,{maxY})}
+  const bf=E(body),pk=k*Math.sqrt(a)*.85;
+  const rw=clamp((fz-1.2)/.8,0,1),sgp=E(P.sag),hp0=[X(P.head[0]),Y(P.head[1])];
+  const rolls=rw>0?[[sgp[0],sgp[1]-sgp[3]*.55,sgp[2]*.92,sgp[3]*.8*rw+.01],[hp0[0]-2*k,hp0[1]+4.5*k,(7+4*rw)*k,(5+2*rw)*k],[sgp[0]-sgp[2]*.25,sgp[1]-sgp[3]*1.5,sgp[2]*.7,sgp[3]*.9*rw+.01]]:null;
+  const pBo=g.part({form:bf,bands:true,ground:GY,rolls,pat:patLon(bf[0],bf[1],bf[2],bf[3],k,13,{period:P.per})});
+  g.ell(...bf,M.FUR,pBo,{maxY});g.ell(...E(P.sag),M.FUR,pBo,{maxY});g.ell(...E(P.chest),M.FUR,pBo,{maxY});
+  // pale belly: the low hanging sag, fuzzy edge
+  {const sg=E(P.sag);for(let y=Math.floor(sg[1]-sg[3]);y<GY;y++)for(let x=Math.floor(sg[0]-sg[2]);x<=sg[0]+sg[2];x++){if(g.pid(x,y)!==pBo||g.get(x,y)!==M.FUR)continue;
+    const ux=(x+.5-sg[0])/(sg[2]*.9),uy=(y+.5-(sg[1]+sg[3]*.35))/(sg[3]*.95);const d=Math.sqrt(ux*ux+uy*uy)+(hsh(x>>1,y,17)-.5)*.1+(hsh(x,y>>1,19)-.5)*.06;if(d<1)g.set(x,y,M.BUFF,pBo)}}
+  const hf=E(P.haunch);const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a)*.7,-1,3)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const l of legs)if(l[4]){const p=g.part({ring:true,line:true,pat:patRings(Y(l[1]),Y(-2),k,1)});g.tube([[X(l[0]),Y(l[1])],[X(l[2]),Y(l[3])]],1.5*k,1.4*k,M.FUR,p,{maxY});const pp=g.part({ring:true,line:true});g.ell(X(l[2])+.4*k,Y(Math.min(-1.2,l[3]+.1)),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(P.head[0]))+.5,hy=Math.floor(Y(P.head[1]))+.5;
+  {const pW=g.part({noline:true});g.ell(hx+1.2*k,hy+5.6*k,3.2*k,2.4*k,M.WHITE,pW,{only:(m)=>m===M.FUR||m===M.BUFF})}
+  sideHead(g,V,Object.assign({ring:true},st),hx,hy,head,cheek,S.ears,k);
+  return {img:render(g,V.st),ax:ox,ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:head[2]*k};
+}
+// ---------- BALL (rolling): stripes and belly rotate, the head stays on top ----------
+function buildBall(V,R,st={}){
+  const k=V.k,rot=st.rot||0,c0=Math.cos(rot),s0=Math.sin(rot),big=R>18,a=Math.max(1,R/15.6);
+  const gw=Math.ceil(2*R+18)+6,gh=Math.ceil(2*R+16)+6+(st.hat?6:0);
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,cy=GY-R;
+  const rp=(px,py)=>{const dx=px-cx,dy=py-cy;return [cx+dx*c0+dy*s0,cy-dx*s0+dy*c0]};
+  const base=patSide(cx,cy,R*1.05,R,k*(big?Math.sqrt(a)*.85:1),7);
+  const pB=g.part({form:[cx,cy,R,R],bands:big,ground:GY,pat:(px,py,s)=>{const q=rp(px,py),v=(q[1]-cy)/R;if(v<-.84&&v>-.93)return 0;return base(q[0],q[1],s)}});
+  g.ell(cx,cy,R,R,M.FUR,pB);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(g.pid(x,y)!==pB)continue;const q=rp(x+.5,y+.5),v=(q[1]-cy)/R,u=(q[0]-cx)/R;if(v>.38&&Math.abs(u)<.86+(hsh(x,y,3)-.5)*.1)g.set(x,y,M.BUFF,pB)}
+  // tucked paws and tail ride round with the body
+  const at=(ang,r)=>[cx+Math.cos(ang)*r,cy+Math.sin(ang)*r];
+  for(const [ang,rr] of [[Math.PI*.38,R*.9],[Math.PI*.62,R*.92]]){const p=at(ang+rot,rr);const pp=g.part({ring:true,line:true});g.ell(p[0],p[1],2.1*k,1.5*k,M.PAW,pp)}
+  {const pts=[];for(let i=0;i<=6;i++){const an=Math.PI*.86+i*.16+rot;pts.push(at(an,R*.96))}const pT=g.part({ring:true,line:true,pat:patTail(10,k)});g.tube(pts,1.3*k,1.05*k,M.FUR,pT)}
+  const hx=Math.floor(cx+R*.6)+.5,hy=Math.floor(cy-R*.66)+.5;
+  sideHead(g,V,Object.assign({ring:true},st),hx,hy,[0,0,5.4,5],[.9,1.8,4.4,3.6],V.side.ears,k);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,hx:Math.floor(hx),hy:Math.floor(hy),hr:5.4*k};
+}
+const OLDPAL={[M.EYE]:'#c6b43c',[M.EYED]:'#8f8226',[M.PUP]:'#221a08'};
+const FACE1_OLD=Object.assign({},FACE1,{eyes:{half:{L:[[".kkk",".epe"],-5,-1]},closed:{L:[["....","kkkk"],-5,-1]},wide:{L:[[".kkk",".hee",".epp"],-5,-2]},grump:{L:[["ss..","kk..",".ekk"],-5,-2]},smug:{L:[["k..k",".kk."],-5,-1]}}});
+const SIDE1_OLD=Object.assign({},SIDE1,{base:SIDE1.base.map((r,i)=>i===3?".......tt......":r),eyes:{half:["....k..kkk.....","....e..ep......"],closed:["...............","....k..kkk....."]},eo:-1});
+
+// cute eye / mouth / detail blocks (k=1 head, anchor = head centre pixel)
+const CE={
+  big:{L:[[".EE.","ehpe","eppe",".ee."],-5,-3],R:[[".EE.","ehpe","eppe",".ee."],2,-3]},
+  content:{L:[[".kkk.","k...k"],-6,-1]},
+};
+const CM={
+  cat:[["...m...","..c.c.."],-3,3],
+  w:[[".c.m.c.","..ccc.."],-3,3],
+  blep:[["...m...","..c.c..","...o...","...o..."],-3,3],
+};
+const BLUSH=[["BB.........BB"],-6,1],BLUSH2=[["B.........B"],-5,2];
+const FLUFF=[["ff...............ff"],-9,2,1],FLUFF2=[[".f...............f."],-9,3,1];
+function cuteFace(moods){return Object.assign({},FACE1,{eyes:Object.assign({},FACE1.eyes,CE),mouth:Object.assign({},FACE1.mouth,CM),moods:Object.assign({deadpan:{e:'half',m:'flat'}},moods)})}
+const SIDE_CUTE=Object.assign({},SIDE1,{eyes:Object.assign({},SIDE1.eyes,{big:["....EE.EEE.....","....pp.hpp.....","....ee.epp....."]})});
+const SB=[["BB"],-1,1],SBLEP=[["o"],3,3,1];
+
+const CUTE={
+  C1:{name:'BIG EYES',pitch:'Round shiny eyes with a highlight, soft little mouth. The simplest fix for the "evil" read.',
+    face:cuteFace({cute:{e:'big',m:'cat'},blink:{e:'closed',m:'cat'}}),sideEye:'big'},
+  C2:{name:'BLUSH',pitch:'Big eyes, rosy cheeks and a tiny "w" smile. Reads affectionate at any size.',
+    face:cuteFace({cute:{e:'big',m:'w',x:[BLUSH,BLUSH2]},blink:{e:'content',m:'w',x:[BLUSH,BLUSH2]}}),sideEye:'big',sideExtra:[SB]},
+  C3:{name:'BLEP',pitch:'Keeps her heavy, unimpressed lids, but the tongue is out. Deadpan and adorable at once.',
+    face:cuteFace({cute:{e:'half',m:'blep'},blink:{e:'closed',m:'blep'}}),sideExtra:[SBLEP]},
+  C4:{name:'SLOW BLINK',pitch:'The content-cat slow blink (a cat saying "I like you"), with a faint blush.',
+    face:cuteFace({cute:{e:'content',m:'cat',x:[BLUSH]},blink:{e:'half',m:'cat',x:[BLUSH]}}),sideExtra:[SB]},
+  C5:{name:'BEANS',pitch:'Big eyes, rounder ears, and pink toe beans peeking out under the belly.',
+    face:cuteFace({cute:{e:'big',m:'cat'},blink:{e:'closed',m:'cat'}}),sideEye:'big',roundEars:true,beans:true},
+  C6:{name:'ALL-IN',pitch:'Everything: big shiny eyes, blush, "w" smile, round ears, cheek fluff, toe beans.',
+    face:cuteFace({cute:{e:'big',m:'w',x:[BLUSH,BLUSH2,FLUFF,FLUFF2]},blink:{e:'content',m:'w',x:[BLUSH,BLUSH2,FLUFF,FLUFF2]},deadpan:{e:'half',m:'flat',x:[FLUFF,FLUFF2]}}),sideEye:'big',sideExtra:[SB],roundEars:true,beans:true},
+};
+// ================= VARIANTS =================
+const BASEV={k:1,front:CHUNK_FRONT,side:CHUNK_SIDE,st:{mode:'edge'},lines:false,face:FACE1};
+const VARS={
+  sf:Object.assign({},BASEV,{name:'SUPERFAT (AS SEEN)',pitch:'Exactly the superfat.html sprite: V2 Chunk body, heavy-lidded deadpan, round pupils.'}),
+  v2:Object.assign({},BASEV,{face:FACE1_OLD,sideFace:SIDE1_OLD,st:{mode:'edge',pal:OLDPAL},name:'V2 CHUNK (FIRST LOOK)',pitch:'V2 Chunk with the original small yellow eyes, as first shown.'}),
+};
+for(const [id,c] of Object.entries(CUTE))VARS[id.toLowerCase()]=Object.assign({},BASEV,{face:c.face,sideFace:SIDE_CUTE,sideEye:c.sideEye,sideExtra:c.sideExtra,roundEars:c.roundEars,beans:c.beans,cute:true,name:c.name,pitch:c.pitch});
+VARS.c6.fluff=[FLUFF,FLUFF2];
+const IDS=['sf','v2','c1','c2','c3','c4','c5','c6'];
+
+// ================= SIZE: kg -> fz (0 START, 1 ABSOLUTE UNIT, 2 MEGA, 3 COLOSSAL, 4 PLANETARY) =================
+const FZK=[[7,0],[34,1],[70,2],[140,3],[300,4]];
+function fzOfKg(kg){kg=Math.max(kg||7,1);if(kg<=7)return 0;for(let i=1;i<FZK.length;i++){const [k0,f0]=FZK[i-1],[k1,f1]=FZK[i];if(kg<=k1)return f0+(f1-f0)*Math.log(kg/k0)/Math.log(k1/k0)}return 4}
+const SEG=['ABS','MEGA','COLOSSAL','PLANETARY'];
+const L2=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function lerpRolls(a,b,t){const n=Math.max(a.length,b.length),o=[];for(let i=0;i<n;i++){const A=a[i]||[b[i][0],b[i][1],0,0],B=b[i]||[a[i][0],a[i][1],0,0];o.push(L2(A,B,t))}return o}
+function seg(fz){const f=clamp(fz,1,4),i=Math.min(2,Math.floor(f-1));return [SEG[i],SEG[i+1],f-1-i]}
+function superP(fz){const [a,b,t]=seg(fz),A=SUPER[a],B=SUPER[b];
+  return {per:lerp(A.per,B.per,t),dome:L2(A.dome,B.dome,t),spread:L2(A.spread,B.spread,t),haunch:L2(A.haunch,B.haunch,t),hfoot:L2(A.hfoot,B.hfoot,t),belly:L2(A.belly,B.belly,t),fpaw:L2(A.fpaw,B.fpaw,t),sink:lerp(A.sink,B.sink,t),rolls:lerpRolls(A.rolls,B.rolls,t),tail:lerp(A.tail,B.tail,t)}}
+function sideP(fz){const [a,b,t]=seg(fz),A=SSIDE[a],B=SSIDE[b];return {body:L2(A.body,B.body,t),sag:L2(A.sag,B.sag,t),haunch:L2(A.haunch,B.haunch,t),chest:L2(A.chest,B.chest,t),head:L2(A.head,B.head,t),leg:lerp(A.leg,B.leg,t),a:lerp(A.a,B.a,t),per:lerp(A.per,B.per,t),fz}}
+const FLOPA=[1,1.4615,2.6,4.4,7],LOUNGEA=[1,1.6,2.3,3.6,5.6];
+const pw=(arr,fz)=>{const f=clamp(fz,0,4),i=Math.min(3,Math.floor(f));return lerp(arr[i],arr[i+1],f-i)};
+// reference half-width (sprite px) of each view at fz; the game maps its own size (rx) onto it
+function refW(view,fz){fz=clamp(fz,0,4);
+  if(view==='front'||view==='back')return fz<1?13.2+7.2*fz:superP(fz).dome[2];
+  if(view==='side')return fz<1?10+5.6*fz:sideP(fz).body[2];
+  if(view==='flop')return 13*pw(FLOPA,fz);
+  if(view==='lounge')return 14*pw(LOUNGEA,fz);
+  if(view==='ball')return fz<1?10.5+5.1*fz:sideP(fz).body[2];
+  return 10}
+function refWinv(view,w){let lo=0,hi=4;if(w<=refW(view,0))return 0;if(w>=refW(view,4))return 4;for(let i=0;i<30;i++){const m=(lo+hi)/2;if(refW(view,m)<w)lo=m;else hi=m}return (lo+hi)/2}
+
+// ================= SPRITE CACHE =================
+const CACHE=new Map();
+function cached(key,fn){let s=CACHE.get(key);if(s){CACHE.delete(key);CACHE.set(key,s);return s}s=trim(fn());CACHE.set(key,s);if(CACHE.size>360)CACHE.delete(CACHE.keys().next().value);return s}
+function trim(s){const c=s.img,x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=-1,y1=-1;
+  for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(d[(y*c.width+i)*4+3]){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return Object.assign({},s,{w:1,h:1});
+  const o=mkC(x1-x0+1,y1-y0+1);o.getContext('2d').drawImage(c,-x0,-y0);return Object.assign({},s,{img:o,w:o.width,h:o.height,ax:s.ax-x0,ay:s.ay-y0,hx:s.hx-x0,hy:s.hy-y0})}
+// view: front|back|side|flop|lounge|ball ; st: {br,tail,wf,air,swipe,ear,hat,rot,kn}
+function sprite(id,view,fz,st={}){const V=VARS[id];fz=Math.round(clamp(fz,0,4)*1000)/1000;const hk=st.hat?st.hat.key||'h':'';
+  const key=[id,view,fz,st.br?1:0,st.tail||0,st.wf===undefined?-1:st.wf,st.air?1:0,st.swipe?1:0,st.ear||'n',hk,st.rot||0,st.kn||0].join('|');
+  return cached(key,()=>{const b={br:st.br?1:0,tail:st.tail||0,wf:st.wf,air:st.air,swipe:st.swipe,ear:st.ear,hat:st.hat,back:view==='back',rot:st.rot,kn:st.kn};
+    if(view==='front'||view==='back')return fz<1?buildFront(V,Object.assign(b,{F:2*fz})):buildSuper(V,superP(fz),b);
+    if(view==='side')return fz<1?buildSide(V,Object.assign(b,{F:2*fz})):buildSuperSide(V,sideP(fz),b);
+    if(view==='flop')return fz<1?buildFlop(V,Object.assign(b,{F:2*fz})):buildBigFlop(V,pw(FLOPA,fz),b);
+    if(view==='lounge')return buildLounge(V,pw(LOUNGEA,fz),b);
+    if(view==='ball')return buildBall(V,refW('ball',fz),b);
+  })}
+
+// ================= FACE OVERLAY (eyes + mouth only, flat pixels, anchored at the head centre) =================
+const DEFM={deadpan:{e:'half',m:'flat'},cute:{e:'half',m:'flat'},blink:{e:'closed',m:'flat'},sleep:{e:'closed',m:'flat'},grumpy:{e:'grump',m:'frown'},smug:{e:'smug',m:'smirk'},
+  ecstatic:{e:'wide',m:'open'},sad:{e:'half',m:'frown'},open:{e:'wide',m:'open'},chomp:{e:'closed',m:'open'},grimace:{e:'closed',m:'frown'},side:{e:'side',m:'flat'}};
+const isFlatRows=rows=>rows.every(r=>[...r].every(ch=>ch==='.'||ch===' '||(TCH[ch]!==undefined&&FLAT.has(TCH[ch]))));
+function moodSpec(V,mood){const F=V.face,MO=F.moods||{};
+  if(V.cute){const cu=MO.cute||DEFM.deadpan;
+    if(mood==='deadpan'||mood==='cute')return cu;
+    if(mood==='content')return cu;
+    if(mood==='blink')return MO.blink||DEFM.blink;
+    if(mood==='sleep')return {e:'closed',m:cu.m,x:cu.x};
+    if(mood==='ecstatic')return {e:'big',m:'open',x:cu.x};
+    if(mood==='open')return {e:'big',m:'open'};
+    if(mood==='side')return {e:F.eyes.side?'side':'half',m:cu.m,x:cu.x}}
+  if(mood==='content')return DEFM.smug;
+  return MO[mood]||DEFM[mood]||DEFM.deadpan}
+const FCACHE=new Map();
+function faceFront(id,mood){const key=id+'|F|'+mood;let f=FCACHE.get(key);if(f)return f;
+  const V=VARS[id],F=V.face,ms=moodSpec(V,mood),g=Grid(33,27),hx=16,hy=13;
+  const E=F.eyes[ms.e]||F.eyes.half,[rows,c0,r0]=E.L;g.tpl(rows,hx+c0,hy+r0,0,0,{any:true});
+  const Rr=E.R||[rows.map(r=>r.split('').reverse().join('')),-c0-rows[0].length+1,r0];g.tpl(Rr[0],hx+Rr[1],hy+Rr[2],0,0,{any:true});
+  const Mo=F.mouth[ms.m]||F.mouth.flat;g.tpl(Mo[0],hx+Mo[1],hy+Mo[2],0,0,{any:true});
+  if(ms.x)for(const [xr,xc,xrw] of ms.x)if(isFlatRows(xr))g.tpl(xr,hx+xc,hy+xrw,0,0,{any:true});
+  if(mood==='ecstatic'&&!V.cute){g.dec.push([hx+1,hy+6,PAL.drool]);g.dec.push([hx+1,hy+7,PAL.drool])}
+  f=flatImg(g,V,hx,hy);FCACHE.set(key,f);return f}
+const SIDE_OPEN=[["rr","ro"],2,2];
+function faceSide(id,mood){const key=id+'|S|'+mood;let f=FCACHE.get(key);if(f)return f;
+  const V=VARS[id],SF=V.sideFace||SIDE1,g=Grid(31,25),hx=15,hy=12;
+  const closed=mood==='blink'||mood==='sleep'||mood==='chomp'||mood==='grimace'||(V.cute&&mood==='content'&&V.face.moods.cute&&V.face.moods.cute.e==='content');
+  const ek=closed?'closed':(V.sideEye&&SF.eyes[V.sideEye]&&mood!=='grumpy'?V.sideEye:'half');
+  g.tpl(SF.eyes[ek],hx,hy+SF.eo,SF.ox||6,0,{any:true});
+  if(mood==='grumpy')g.tpl(["kkk.kkkk"],hx-3,hy+SF.eo-1,0,0,{any:true});
+  if(mood==='open'||mood==='chomp'||mood==='ecstatic')g.tpl(SIDE_OPEN[0],hx+SIDE_OPEN[1],hy+SIDE_OPEN[2],0,0,{any:true});
+  else if(V.sideExtra)for(const [xr,xc,xrw] of V.sideExtra)if(isFlatRows(xr))g.tpl(xr,hx+xc,hy+xrw,0,0,{any:true});
+  f=flatImg(g,V,hx,hy);FCACHE.set(key,f);return f}
+function flatImg(g,V,hx,hy){const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data;
+  for(let i=0;i<w*h;i++){const m=g.m[i];if(!m)continue;const c=(V.st.pal&&V.st.pal[m])||MATC[m];if(!c)continue;const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
+  x.putImageData(im,0,0);for(const [dx,dy,c] of g.dec){x.fillStyle=c;x.fillRect(dx,dy,1,1)}
+  return trim({img:cv,ax:hx,ay:hy,hx,hy})}
+return {VARS,IDS,fzOfKg,refW,refWinv,sprite,faceFront,faceSide,CROWNS,PAL};
+})();
+// ================= PICKER PAGE =================
+const C=RVCORE,CROWN={r:C.CROWNS.nl.r,c:C.CROWNS.nl.c,key:'crown'};
+const GKEYS=Object.keys(GL),GIDX={};GKEYS.forEach((k,i)=>GIDX[k]=i);
+const fontW=mkC(GKEYS.length*6,8);{const x=fontW.getContext('2d');x.fillStyle='#fff';GKEYS.forEach((k,i)=>GL[k].forEach((row,j)=>{for(let b=0;b<5;b++)if(row&(16>>b))x.fillRect(i*6+b,j,1,1)}))}
+const fontCache=new Map();
+function fontTint(col){let c=fontCache.get(col);if(c)return c;c=mkC(fontW.width,8);const x=c.getContext('2d');x.drawImage(fontW,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,c.width,8);fontCache.set(col,c);return c}
+const up=s=>(''+s).toUpperCase(),tw=(s,sc=1)=>{s=up(s);return s.length?s.length*6*sc-sc:0};
+function glyphs(ctx,s,x,y,col,sc){const a=fontTint(col);s=up(s);for(let i=0;i<s.length;i++){const gi=GIDX[s[i]];if(gi===undefined||s[i]===' ')continue;ctx.drawImage(a,gi*6,0,5,7,x+i*6*sc,y,5*sc,7*sc)}}
+function txt(ctx,s,x,y,col='#f4f0e8',o={}){s=up(s);const sc=o.sc||1;const w=tw(s,sc);x=Math.round(o.al==='center'?x-w/2:o.al==='right'?x-w:x);y=Math.round(y);
+  if(o.sh!==false)glyphs(ctx,s,x+Math.max(1,sc>>1),y+Math.max(1,sc>>1),o.sh||'#0b0614',sc);glyphs(ctx,s,x,y,col,sc);return w}
+function wrapT(s,w){const out=[];let line='';for(const word of up(s).split(' ')){const t=line?line+' '+word:word;if(tw(t)>w&&line){out.push(line);line=word}else line=t}if(line)out.push(line);return out}
+function rect(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function pxEll(c,cx,cy,rx,ry,col){c.fillStyle=col;for(let j=-Math.ceil(ry);j<=Math.ceil(ry);j++){const k=1-(j/ry)**2;if(k<0)continue;const hw=rx*Math.sqrt(k);c.fillRect(Math.round(cx-hw),Math.round(cy+j),Math.round(hw*2),1)}}
+function cracks(c,x,y,w,n,seed,col){for(let i=0;i<n;i++){let cx=x+(hsh(i,1,seed)-.5)*w*.9,cy=y+1;const dir=hsh(i,2,seed)<.5?-1:1;for(let j=0;j<5+hsh(i,3,seed)*6;j++){rect(c,cx,cy,1,1,col);cx+=dir*(1+Math.round(hsh(i,j,seed)*1.4));cy+=hsh(i,j+9,seed)<.45?1:0}}}
+function bowFloor(c,x,y,w,depth){for(let i=-w;i<=w;i++){const d=Math.round(depth*(1-(i/w)**2));if(d<=0)continue;rect(c,x+i,y,1,d,'#05030a');rect(c,x+i,y+d,1,1,'#2a1f40')}}
+const brOf=t=>Math.sin(t*2*Math.PI/2.8)>0?1:0,tailOf=t=>{const p=mod(t,3.2);return p<.25?1:p<.5?0:p<.75?-1:0};
+function put(c,s,f,x,y){c.drawImage(s.img,Math.round(x-s.ax),Math.round(y-s.ay));if(f&&f.w>1)c.drawImage(f.img,Math.round(x-s.ax+s.hx-f.hx),Math.round(y-s.ay+s.hy-f.hy))}
+// ---- one card: front at three sizes, walking side, asleep; then face close-ups ----
+const LW=300,FACEM=[['DEFAULT','deadpan'],['HAPPY','content'],['GRUMPY','grumpy'],['EATING','ecstatic']];
+function layoutCard(id){const V=C.VARS[id],L={id,V,items:[]};const pl=wrapT(V.pitch,LW-16);L.pitch=pl;const gy=30+pl.length*9+68;L.gy=gy;
+  const items=[['START',{v:'front',fz:0}],['ABS. UNIT',{v:'front',fz:1}],['MEGA',{v:'front',fz:2}],['WALK',{v:'side',fz:0}],['ASLEEP',{v:'flop',fz:0}]];
+  const ws=items.map(([l,o])=>Math.max(C.sprite(id,o.v,o.fz,{hat:o.v==='front'?CROWN:null}).w,tw(l)));const gap=(LW-8-ws.reduce((a,b)=>a+b,0))/(items.length);
+  let x=4+gap/2;items.forEach(([l,o],i)=>{L.items.push({l,o,cx:Math.round(x+ws[i]/2)});x+=ws[i]+gap});
+  L.fy=gy+22;L.h=L.fy+52+16;return L}
+function headCrop(c,id,mood,x,y,sc,ear){const s=C.sprite(id,'front',0,{ear,hat:null}),f=C.faceFront(id,mood),cw=30,ch=24,ox=s.hx-15,oy=s.hy-13;
+  c.drawImage(s.img,ox,oy,cw,ch,x,y,cw*sc,ch*sc);if(f.w>1)c.drawImage(f.img,x+(s.hx-f.hx-ox)*sc,y+(s.hy-f.hy-oy)*sc,f.w*sc,f.h*sc)}
+function drawCard(c,L,t){const {id,V}=L,W=LW,H=L.h,gy=L.gy;
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1a1030');g.addColorStop(1,'#120a20');c.fillStyle=g;c.fillRect(0,0,W,H);
+  for(let i=0;i<30;i++)rect(c,hsh(i,1,id.charCodeAt(1)||3)*W,24+hsh(i,2,5)*(gy-50),1,1,`rgba(255,255,255,${.12+.25*Math.abs(Math.sin(t*.6+i))})`);
+  const tag=id.toUpperCase(),tgw=tw(tag,2)+10;rect(c,4,4,tgw,18,'#ff5fd1');txt(c,tag,4+tgw/2,6,'#0b0614',{al:'center',sc:2,sh:false});
+  txt(c,V.name,tgw+10,6,'#ffd23a',{sc:2});L.pitch.forEach((l,i)=>txt(c,l,6,28+i*9,'#c8b8e0',{sh:false}));
+  rect(c,0,gy,W,H-gy,'#120a20');rect(c,0,gy,W,2,'#2a1f40');for(let i=0;i<W;i+=24)rect(c,i,gy+2,1,16,'#1a1030');
+  L.items.forEach((it,i)=>{const o=it.o,ph=t+i*.9+id.length*.31,br=brOf(ph),bl=mod(ph,4.6)>4.25;let s,f,x=it.cx;
+    if(o.v==='front'){s=C.sprite(id,'front',o.fz,{br,tail:tailOf(ph),hat:CROWN});f=C.faceFront(id,bl?'blink':'deadpan');
+      if(o.fz>=1){bowFloor(c,x,gy+2,s.w*.42,o.fz>=2?2:1);cracks(c,x,gy+1,s.w*1.05,o.fz>=2?5:2,7+i,'#05030a')}}
+    else if(o.v==='side'){const wf=Math.floor(mod(t*7,4));s=C.sprite(id,'side',0,{wf});f=C.faceSide(id,'deadpan')}
+    else{s=C.sprite(id,'flop',0,{br:brOf(t*.7),tail:tailOf(t*.6)});f=C.faceSide(id,'sleep')}
+    c.save();c.globalAlpha=.35;pxEll(c,x,gy+1,s.w*.5,2,'#05030a');c.restore();
+    const bob=o.v==='side'&&Math.floor(mod(t*7,4))%2?-1:0;put(c,s,f,x-s.w/2+s.ax,gy+bob);
+    if(o.v==='flop'){const hx=x-s.w/2+s.hx,hy=gy-s.ay+s.hy;for(let k=0;k<3;k++){const p=(t*.45+k/3)%1;txt(c,'Z',hx+3+p*10,hy-8-p*20,`rgba(220,230,255,${1-p})`,{sh:false})}}
+    txt(c,it.l,x,gy+6,o.v==='front'&&o.fz>0?'#ff9fd8':'#d8c8f0',{al:'center',sh:false})});
+  txt(c,'FACES',6,L.fy-4,'#ffd23a',{sh:false});
+  FACEM.forEach(([l,m],i)=>{const x=6+i*73,y=L.fy+4,bl=m==='deadpan'&&mod(t+i,4.6)>4.25;rect(c,x-1,y-1,62,50,'#2a1f40');rect(c,x,y,60,48,'#1a1030');
+    headCrop(c,id,bl?'blink':m,x,y,2,m==='grumpy'?'g':m==='ecstatic'?'e':'n');txt(c,l,x+30,y+50,'#b8a8d8',{al:'center',sh:false})})}
+// ---- page wiring (Nine Lives canvas setup: logical pixels, integer backing scale) ----
+const CANV=[];let T=0,last=0,FROZEN=null;
+function sizeCanvas(o){const dpr=window.devicePixelRatio||1,cssW=o.cv.parentElement.clientWidth||LW*2,S=Math.max(1,Math.min(5,Math.ceil(cssW/o.lw*dpr)));o.S=S;o.cv.width=o.lw*S;o.cv.height=o.lh*S;o.cv.style.width=cssW+'px';o.cv.style.height=Math.round(cssW*o.lh/o.lw)+'px'}
+function mkCanvas(parent,lw,lh,draw){const cv=document.createElement('canvas');cv.className='px';parent.appendChild(cv);const o={cv,lw,lh,draw,vis:true,ctx:cv.getContext('2d')};CANV.push(o);sizeCanvas(o);return o}
+function paint(o,t){const c=o.ctx;c.setTransform(o.S,0,0,o.S,0,0);c.imageSmoothingEnabled=false;o.draw(c,t)}
+function loop(ms){const dt=Math.min(.05,(ms-last)/1000||0);last=ms;if(FROZEN===null)T+=dt;for(const o of CANV)if(o.vis||FROZEN!==null)paint(o,FROZEN!==null?FROZEN:T);requestAnimationFrame(loop)}
+function build(){const root=document.getElementById('cards');
+  for(const id of C.IDS){const L=layoutCard(id);const card=document.createElement('section');card.className='card';card.id='card-'+id;root.appendChild(card);
+    const w=document.createElement('div');w.className='scr';card.appendChild(w);mkCanvas(w,LW,L.h,(c,t)=>drawCard(c,L,t));
+    const a=document.createElement('a');a.className='play';a.href='index.html?ranni='+id;a.setAttribute('aria-label','Play with '+C.VARS[id].name);card.appendChild(a);
+    const bw=document.createElement('div');bw.className='bl';a.appendChild(bw);mkCanvas(bw,120,16,(c,t)=>{c.clearRect(0,0,120,16);txt(c,'PLAY ▸',60,1,'#ffffff',{al:'center',sc:2,sh:'#3a1408'})})}
+  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{for(const e of es){const o=CANV.find(o=>o.cv===e.target);if(o)o.vis=e.isIntersecting}});CANV.forEach(o=>io.observe(o.cv))}
+  addEventListener('resize',()=>{CANV.forEach(sizeCanvas);CANV.forEach(o=>paint(o,T))})}
+window.__PICK={freeze(t){FROZEN=t;T=t;CANV.forEach(o=>paint(o,t))},unfreeze(){FROZEN=null},ids:C.IDS};
+// header banner
+(function(){const w=document.getElementById('hd');mkCanvas(w,370,30,(c,t)=>{c.clearRect(0,0,370,30);txt(c,'FATTY RANNI',2,2,'#ffb35a',{sc:2,sh:'#3a1408'});txt(c,'PICK HER SPRITE',2,20,'#ff9fd8',{sh:false});txt(c,'· PLAY ANY OF THEM',98,20,'#b8a8d8',{sh:false})})})();
+build();CANV.forEach(o=>paint(o,0));requestAnimationFrame(loop);
+</script>
+</body></html>
