@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fatty Ranni · superfat</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0b0614;color:#e8e0f4;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{max-width:1320px;margin:0 auto;padding:28px 20px 8px}header h1{margin:0;font-size:26px;color:#ff5fd1;letter-spacing:.5px}header p{margin:6px 0 0;color:#b8a8d8;max-width:900px}
+#cards{max-width:1320px;margin:0 auto;padding:8px 20px 40px}
+.card{background:#120a20;border:1px solid #2e2248;border-radius:12px;padding:18px 20px 20px;margin:22px 0;overflow-x:auto}
+.card h2{margin:0;font-size:20px;color:#ffd23a;letter-spacing:.5px}.card p{margin:4px 0 12px;color:#d8cce8}
+.lbl{font-size:12px;letter-spacing:1px;color:#8a7aa8;text-transform:uppercase;margin:16px 0 6px}
+.px{display:block;image-rendering:pixelated;image-rendering:crisp-edges;border-radius:4px}
+</style></head><body>
+<header><h1>FATTY RANNI · SUPERFAT</h1><p>Beyond ABSOLUTE UNIT: MEGA, COLOSSAL and PLANETARY, drawn in the V2 (Chunk) style the owner picked, at the game's own scale. Same Nine Lives pixel rules; every frame is live and animated (breathing, slow blink, tail).</p></header>
+<div id="cards"></div>
+<script>
+'use strict';
+const GL={A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],D:[28,18,17,17,17,18,28],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],G:[14,17,16,23,17,17,15],H:[17,17,17,31,17,17,17],I:[14,4,4,4,4,4,14],J:[7,2,2,2,2,18,12],K:[17,18,20,24,20,18,17],L:[16,16,16,16,16,16,31],M:[17,27,21,21,17,17,17],N:[17,17,25,21,19,17,17],O:[14,17,17,17,17,17,14],P:[30,17,17,30,16,16,16],Q:[14,17,17,17,21,18,13],R:[30,17,17,30,20,18,17],S:[15,16,16,14,1,1,30],T:[31,4,4,4,4,4,4],U:[17,17,17,17,17,17,14],V:[17,17,17,17,17,10,4],W:[17,17,17,21,21,21,10],X:[17,17,10,4,10,17,17],Y:[17,17,10,4,4,4,4],Z:[31,1,2,4,8,16,31],
+'0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,2,4,8,31],'3':[31,2,4,2,1,17,14],'4':[2,6,10,18,31,2,2],'5':[31,16,30,1,1,17,14],'6':[6,8,16,30,17,17,14],'7':[31,1,2,4,8,8,8],'8':[14,17,17,14,17,17,14],'9':[14,17,17,15,1,2,12],
+' ':[0,0,0,0,0,0,0],'.':[0,0,0,0,0,12,12],',':[0,0,0,0,12,4,8],'!':[4,4,4,4,4,0,4],'?':[14,17,1,2,4,0,4],':':[0,12,12,0,12,12,0],'-':[0,0,0,31,0,0,0],'+':[0,4,4,31,4,4,0],'×':[0,0,17,10,4,10,17],'%':[24,25,2,4,8,19,3],'/':[1,1,2,4,8,16,16],"'":[4,4,8,0,0,0,0],'"':[10,10,0,0,0,0,0],'(':[2,4,8,8,8,4,2],')':[8,4,2,2,2,4,8],'<':[2,4,8,16,8,4,2],'>':[8,4,2,1,2,4,8],'=':[0,0,31,0,31,0,0],'#':[10,10,31,10,31,10,10],'*':[0,4,21,14,21,4,0],'&':[12,18,20,8,21,18,13],'_':[0,0,0,0,0,0,31],
+'▸':[8,12,14,15,14,12,8],'◂':[2,6,14,30,14,6,2],'♥':[0,10,31,31,14,4,0],'★':[4,4,31,14,14,27,17],'¤':[0,0,13,30,13,0,0],'↓':[4,4,4,21,14,4,0],'↑':[4,14,21,4,4,4,4],'·':[0,0,0,12,12,0,0],'~':[0,0,8,21,2,0,0],'$':[4,15,20,14,5,30,4],'→':[0,4,2,31,2,4,0],'◆':[0,4,14,31,14,4,0],'▼':[0,31,31,14,14,4,0]};
+// ================= HELPERS (same maths as Nine Lives) =================
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,mod=(a,n)=>((a%n)+n)%n,lerp=(a,b,t)=>a+(b-a)*t;
+function hsh(a,b,s){let h=Math.imul(a|0,374761393)+Math.imul(b|0,668265263)+Math.imul(s|0,1274126177)|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296}
+const h2r=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const r2h=(r,g,b)=>'#'+[r,g,b].map(v=>clamp(Math.round(v),0,255).toString(16).padStart(2,'0')).join('');
+function mix(a,b,t){const A=h2r(a),B=h2r(b);return r2h(lerp(A[0],B[0],t),lerp(A[1],B[1],t),lerp(A[2],B[2],t))}
+const shade=(c,k)=>k>0?mix(c,'#ffffff',k):mix(c,'#000000',-k);
+const mkC=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+
+// ================= RANNI PALETTE =================
+// brown mackerel tabby: warm grey-brown, dark wavy stripes, tan round the eyes, white muzzle/chin/throat, pink-brown nose, olive-gold eyes
+const PAL={
+  base:'#9a7e60',stripe:'#4b3725',stripe2:'#36271a',white:'#f2eadb',whiteS:'#d2c4ae',buff:'#c9b292',
+  tan:'#d09c62',paw:'#b8a285',nose:'#d4857a',noseD:'#a3594f',eye:'#a9a45e',eyeD:'#7e7b47',pup:'#1b160c',
+  iear:'#dc9c8e',mouth:'#4a2c22',tongue:'#f08ca0',maw:'#5a1c2a',spark:'#ffffff',drool:'#bfe8ff'
+};
+const OUT=mix(PAL.base,'#05030a',.82);          // Nine Lives outline rule
+const M={FUR:1,WHITE:2,BUFF:3,TAN:4,PAW:5,IEAR:6,EYE:7,EYED:8,PUP:9,LID:10,NOSE:11,NOSED:12,MOUTH:13,TONGUE:14,SPARK:15,STRIPE:16,STRIPE2:17,COL:18,MAW:19,WHITES:20,LINE:21};
+const FLAT=new Set([22,M.EYE,M.EYED,M.PUP,M.LID,M.NOSE,M.NOSED,M.MOUTH,M.TONGUE,M.SPARK,M.COL,M.MAW,M.LINE]);
+const MATC={[M.FUR]:PAL.base,[M.WHITE]:PAL.white,[M.WHITES]:PAL.whiteS,[M.BUFF]:PAL.buff,[M.TAN]:PAL.tan,[M.PAW]:PAL.paw,[M.IEAR]:PAL.iear,[M.EYE]:PAL.eye,[M.EYED]:PAL.eyeD,[M.PUP]:PAL.pup,[M.LID]:OUT,
+  [M.NOSE]:PAL.nose,[M.NOSED]:PAL.noseD,[M.MOUTH]:PAL.mouth,[M.TONGUE]:PAL.tongue,[M.SPARK]:PAL.spark,[M.STRIPE]:PAL.stripe,[M.STRIPE2]:PAL.stripe2,[M.MAW]:PAL.maw,[M.LINE]:mix(PAL.base,'#05030a',.62)};
+MATC[22]=mix(PAL.white,PAL.mouth,.5);
+// template chars -> material
+const TCH={c:22,s:M.STRIPE,S:M.STRIPE2,k:M.LID,e:M.EYE,E:M.EYED,p:M.PUP,h:M.SPARK,t:M.TAN,w:M.WHITE,W:M.WHITES,n:M.NOSE,N:M.NOSED,m:M.MOUTH,o:M.TONGUE,r:M.MAW,f:M.FUR,b:M.BUFF,i:M.IEAR,a:M.PAW,l:M.LINE};
+
+// ================= PIXEL GRID =================
+function Grid(w,h){
+  const g={w,h,m:new Uint8Array(w*h),p:new Uint8Array(w*h),s:new Float32Array(w*h),c:{},parts:[null],dec:[]};
+  g.part=o=>{g.parts.push(Object.assign({z:g.parts.length},o));return g.parts.length-1};
+  g.set=(x,y,m,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;const i=y*w+x;g.m[i]=m;if(p!==undefined)g.p[i]=p};
+  g.get=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.m[y*w+x];
+  g.pid=(x,y)=>x<0||y<0||x>=w||y>=h?0:g.p[y*w+x];
+  g.ell=(cx,cy,rx,ry,m,p,o={})=>{const y0=Math.max(0,Math.floor(cy-ry-1)),y1=Math.min(h-1,Math.ceil(cy+ry+1)),x0=Math.max(0,Math.floor(cx-rx-1)),x1=Math.min(w-1,Math.ceil(cx+rx+1));
+    for(let y=y0;y<=y1;y++){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.minY!==undefined&&y<o.minY)continue;for(let x=x0;x<=x1;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1){if(o.only&&!o.only(g.m[y*w+x],g.p[y*w+x]))continue;g.set(x,y,m,p)}}}};
+  g.tri=(ax,ay,bx,by,cx,cy,m,p)=>{for(let y=Math.max(0,Math.floor(Math.min(ay,by,cy))-1);y<=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));y++)for(let x=Math.max(0,Math.floor(Math.min(ax,bx,cx))-1);x<=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));x++){const px=x+.5,py=y+.5;
+    const d1=(px-bx)*(ay-by)-(ax-bx)*(py-by),d2=(px-cx)*(by-cy)-(bx-cx)*(py-cy),d3=(px-ax)*(cy-ay)-(cx-ax)*(py-ay);if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))g.set(x,y,m,p)}};
+  // thick polyline (tail/legs); records arc length in g.s for ring stripes
+  g.tube=(pts,r0,r1,m,p,o={})=>{let L=0;const segs=[];for(let k=0;k<pts.length-1;k++){const l=Math.hypot(pts[k+1][0]-pts[k][0],pts[k+1][1]-pts[k][1]);segs.push(l);L+=l}
+    let acc=0;for(let k=0;k<pts.length-1;k++){const [ax,ay]=pts[k],[bx,by]=pts[k+1],n=Math.max(1,Math.ceil(segs[k]/.25));for(let i=0;i<=n;i++){const t=i/n,cx=lerp(ax,bx,t),cy=lerp(ay,by,t),s=acc+segs[k]*t,rad=lerp(r0,r1,s/L);
+      for(let y=Math.floor(cy-rad-1);y<=cy+rad+1;y++)for(let x=Math.floor(cx-rad-1);x<=cx+rad+1;x++){if((x+.5-cx)**2+(y+.5-cy)**2<=rad*rad){if(o.maxY!==undefined&&y>=o.maxY)continue;if(o.only&&!o.only(g.get(x,y),g.pid(x,y)))continue;g.set(x,y,m,p);if(x>=0&&y>=0&&x<w&&y<h)g.s[y*w+x]=s/L}}}acc+=segs[k]}};
+  g.col=(x,y,hex,p)=>{x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=w||y>=h)return;g.set(x,y,M.COL,p);g.c[y*w+x]=hex};
+  // stamp a string template; anchor (ax,ay) = pixel of template column ox,row oy; only where predicate holds (default: existing pixel)
+  g.tpl=(rows,ax,ay,ox,oy,o={})=>{rows.forEach((row,j)=>{for(let i=0;i<row.length;i++){const ch=row[i];if(ch==='.'||ch===' ')continue;const x=ax+i-ox,y=ay+j-oy;
+      if(ch==='v'){g.dec.push([x,y,o.wc||'#d8cfc2']);continue}if(ch==='V'){g.dec.push([x,y,o.wc2||'#a89c8c']);continue}
+      if(ch==='x'){if(x>=0&&y>=0&&x<w&&y<h)g.m[y*w+x]=0;continue}
+      if(o.color&&o.color[ch]){g.col(x,y,o.color[ch],o.part);continue}
+      const m=TCH[ch];if(m===undefined)continue;if(!o.any&&!g.get(x,y))continue;g.set(x,y,m,o.part)}})};
+  return g;
+}
+
+// ================= COLOUR PASS =================
+// st.mode 'edge' = Nine Lives cat rule (top-lit rim +18%, bottom rim -20%, far limbs -25%)
+// st.mode 'form' = Nine Lives statue rule (base + shadow ellipse offset down-right + highlight), plus selective inner lines
+const WARM='#fff2d2',COOL='#1c1030';
+function tone(c,t,st){if(!t)return c;if(st.hue){return t>0?mix(c,WARM,t*1.05):mix(c,COOL,-t*1.08)}return shade(c,t)}
+function render(g,st){
+  const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data,col=new Array(w*h);
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,m=g.m[i];if(!m)continue;const P=g.parts[g.p[i]]||{};
+    let c=m===M.COL?g.c[i]:MATC[m];
+    let roll=0;
+    if((m===M.FUR||m===M.BUFF)&&P.rolls){for(const [rx0,ry0,rrx,rry] of P.rolls){const ux=(xx+.5-rx0)/rrx,uy=(y+.5-ry0)/rry;if(uy<.15)continue;const d=Math.sqrt(ux*ux+uy*uy),e=(d-1)*Math.min(rrx,rry);if(e>-.8&&e<.45){roll=1;break}if(e>=.45&&e<1.5){roll=2;break}}}
+    if(m===M.FUR&&P.pat){const s=P.pat(xx+.5,y+.5,g.s[i]);if(s===1)c=PAL.stripe;else if(s===2)c=PAL.stripe2;else if(s===3)c=mix(PAL.base,PAL.stripe,.45);else if(s===4)c=PAL.tan}
+    else if((m===M.BUFF||m===M.PAW||m===M.WHITE)&&P.pat2){const s=P.pat2(xx+.5,y+.5,g.s[i]);if(s===1)c=mix(c,PAL.stripe,.5);else if(s===2)c=mix(c,PAL.stripe,.75)}
+    if(!FLAT.has(m)){let t=0;
+      if(P.bands&&P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;const L=-.42*nx-.62*ny+.66*z;
+        t+=L>.8?.1:L>.45?.03:L>.12?-.07:L>-.18?-.16:-.25;if(!g.get(xx,y-1))t+=.15;else if(!g.get(xx,y+1))t-=.15;if(P.ground!==undefined&&y>=P.ground-1)t-=.08}
+      else if(st.mode==='edge'){if(!g.get(xx,y-1))t+=.18;else if(!g.get(xx,y+1))t-=.2;if(P.far)t-=.25}
+      else{
+        if(P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,d=nx*.5+ny*.86,r2=nx*nx+ny*ny;
+          if(d>.98&&r2>.55)t-=.27;else if(d>.42&&r2>.28)t-=.15;else if(d<-.58&&r2>.42)t+=.1}
+        if(!g.get(xx,y-1))t+=.12;
+        if(P.ground!==undefined&&y>=P.ground-1)t-=.12;
+        if(P.far)t-=.22;
+        if(m===M.WHITE&&t<0)t*=.45}
+      if(roll===1)t-=.3;else if(roll===2)t+=.07;
+      c=tone(c,t,st)}
+    col[i]=c}
+  {const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A||A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.ring&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push(i);break}}}
+    for(const i of add)col[i]=mix(col[i],OUT,.7)}
+  // inner lines: pixels of a part sitting just behind/under a front part flagged .line
+  if(st.mode==='form'){const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A)continue;
+      if(A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.line&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push([i,dy===-1?-.42:-.32]);break}}}
+    for(const [i,t] of add)col[i]=tone(col[i],t,st)}
+  {// soft 1px transition where striped fur meets the pale belly / bib (form mode everywhere, edge mode only on big banded masses)
+    const fr=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(g.m[i]!==M.FUR)continue;for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const mm=g.get(xx+dx,y+dy);if(mm===M.BUFF||mm===M.WHITE){fr.push([i,col[(y+dy)*w+xx+dx]]);break}}}
+    if(st.mode==='form'||g.parts.some(p=>p&&p.bands&&p.form&&p.form[2]>30))for(const [i,c] of fr)col[i]=mix(col[i],c,.42)}
+  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;let c=col[i];
+    if(!g.m[i]){if(g.get(xx-1,y)||g.get(xx+1,y)||g.get(xx,y-1)||g.get(xx,y+1))c=OUT;else continue}
+    const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
+  x.putImageData(im,0,0);
+  for(const [dx,dy,c] of g.dec){x.fillStyle=c;x.fillRect(dx,dy,1,1)}
+  return cv;
+}
+const NLCAT={"idle":{"rows":["..........................","..........................","..........................","..aa...........a..........",".abca.........aba..a......",".adea.........afa.aba.....","acda.........acfaacfa.....","adfa.........adgcbdga.....","afda.........adfdfdfca....","adda.........addhddhda....","aefa..aaaaaaaafdiddidaj...",".adcaabccbccbcddddkklj....",".aemcbddfddfdknnddkkoaj...","..aadfddfddfdknnpnooa.....","...afddfddfddkkkaqaa......","...amddkkkkkkkkoba........","....admkoooooorada........","....adaraaaaaarada........","....afara....asada........","....afara....asada........","....ataua....auata........",".....a.a......a.a........."],"pal":{"a":"#2c1b13","b":"#ac6e45","c":"#e69f5f","d":"#e08a3c","e":"#b36e30","f":"#9a4e1c","g":"#f4988a","h":"#9be04a","i":"#557b29","j":"#8a8296","k":"#f6ead8","l":"#f77e81","m":"#7b3e16","n":"#ff4a6a","o":"#c5bbad","p":"#cc3b55","q":"#ffd84a","r":"#a8682d","s":"#743b15","t":"#ba8a5c","u":"#8b6745"}},"sit":{"rows":["..........................","..........a...............",".........aba..a...........",".........aca.aba..........","........adcaadca..........","........aefdbefa..........","........aecececda.........","........aeegeegea.........","........aceheeheai........","........aeeeejjki.........",".......aalleejjmai........","......addlllljma..........",".....abeecellea...........",".....aeecejjnjba..........","....aaeecejjejca..........","...abdeceejjejea..........","...aceecjjjjejea..........","...aeecejjjjcmea..........","...aoecejjjmcaea..........","....apoejjjaedcba.........",".....aaopoobqoqoa.........",".......aaaaaaaaa.........."],"pal":{"a":"#2c1b13","b":"#ac6e45","c":"#9a4e1c","d":"#e69f5f","e":"#e08a3c","f":"#f4988a","g":"#9be04a","h":"#557b29","i":"#8a8296","j":"#f6ead8","k":"#f77e81","l":"#ff4a6a","m":"#c5bbad","n":"#ffd84a","o":"#b36e30","p":"#7b3e16","q":"#ba8a5c"}}};
+// ================= RANNI SPRITE BUILDERS =================
+// crowns: V1 uses the exact Nine Lives crown
+const CROWNS={
+  nl:{r:["y..y..y","y.yyy.y","yyryryy","yyyyyyy"],c:{y:'#ffd23a',r:'#ff3a5a'}},
+};
+
+// ---------- stripe patterns (follow the form) ----------
+// side body: mackerel stripes drop from the spine and bow backwards round the barrel, thick at the spine, thin and broken toward the belly
+function patSide(cx,cy,rx,ry,k,seed){return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;
+  if(v<-.84)return 2;if(v>.5)return 0;
+  const lo=k<1.2;const ph=(px+1.5*k*(v+1)*(v+1)+(lo?0:.7*k*Math.sin(v*4.2+u*2))+60*k)/((lo?3.6:4.1)*k),f=ph-Math.floor(ph);
+  const wd=lo?(v<-.3?.4:.28):(v<-.4?.42:v<0?.3:.22);if(f<wd){if(v>(lo?.25:-.25)&&hsh(Math.floor(ph),Math.floor((v+1)*2.2),seed)<.4)return 0;return 1}return 0}}
+// front body: the stripes are hoops round an upright torso, seen as U-curves on the flanks, fading before the buff belly
+function patHoop(cx,cy,rx,ry,k,seed,minU=.42,sag=.5){return (px,py)=>{const u=(px-cx)/rx,au=Math.abs(u);if(au<minU)return 0;
+  const lo=k<1.2;const ph=(py-cy-sag*ry*(1-u*u)+(lo?0:.6*k*Math.sin(u*9))+60*k)/((lo?3.4:3.9)*k),f=ph-Math.floor(ph);const wd=lo?(au>.7?.4:.3):(au>.84?.42:au>.66?.32:.24);
+  if(f<wd){if(au<minU+(lo?.12:.2)&&hsh(Math.floor(ph),Math.sign(u)*Math.floor(au*4),seed)<.5)return 0;return 1}return 0}}
+// haunch: arcs wrapping the thigh
+function patHaunch(cx,cy,rx,ry,k,side,seed){if(k<1.2)return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry;if(Math.hypot(u,v)<.35)return 0;const ph=(py-cy-side*(px-cx)*.8+60)/3.2,f=ph-Math.floor(ph);return f<.33?1:0};
+  return (px,py)=>{const u=(px-cx)/rx,v=(py-cy)/ry,d=Math.hypot(u,v);if(d<.3)return 0;
+  const ph=(py-cy+side*(px-cx)*.55-.35*ry*u*u*side*side+60*k)/(2.9*k),f=ph-Math.floor(ph);if(f<(d>.75?.42:.3))return hsh(Math.floor(px),Math.floor(py),seed)<.15?0:1;return 0}}
+function patRings(top,bot,k,off=0){return (px,py)=>{if(py>bot)return 0;const ph=(py-top+off*k)/(3.2*k),f=ph-Math.floor(ph);return f<.34?1:0}}
+function patTail(len,k){return (px,py,s)=>{if(s>(k<1.2?.9:.86))return 2;const ph=(s*len)/(2.5*k),f=ph-Math.floor(ph);return f<.42?1:0}}
+// front tail: a few clear rings and a dark tip, so it reads as a tail at any size
+function patTailF(len,k){return (px,py,s)=>{if(s>.9)return 2;if(s<.12)return 0;const ph=(s*len)/(3.2*k),f=ph-Math.floor(ph);return f<.36?1:0}}
+function patSpots(seed,k){return (px,py)=>{if(k>1.2)return 0;const n=hsh(Math.floor(px),Math.floor(py),seed);return n<.012?1:0}}
+
+// ---------- face templates ----------
+// k=1 front face: cols -10..10 (idx=col+10), rows -6..6 (idx=row+6); anchor = head centre pixel
+const FACE1={
+  base:[
+  ".....................",
+  "........s.s.s........",
+  "........s.s.s........",
+  ".......s..s..s.......",
+  ".........s.s.........",
+  ".....................",
+  "....s.....t.....s....",
+  "...s..tttnnnttt..s...",
+  "..v.s...wwNww...s.v..",
+  ".v.....wwwwwww.....v.",
+  "........wwwww........",
+  ".........www.........",
+  ".........www........."],
+  eyes:{
+    half:{L:[[".kkkk","kEhpE",".eppe"],-6,-2],R:[["kkkk.","EhpEk","eppe."],2,-2]},
+    side:{L:[[".kkkk","khpEE",".ppee"],-6,-2],R:[["kkkk.","hpEEk","ppee."],2,-2]},
+    closed:{L:[[".....","k....",".kkkk"],-6,-2]},
+    wide:{L:[[".EEEE",".ehpe",".eppe","..ee."],-6,-3],R:[["EEEE.","ehpe.","eppe.",".ee.."],2,-3]},
+    grump:{L:[[".kkkk",".kkkk","khpEE"],-6,-2],R:[["kkkk.","kkkk.","hpEEk"],2,-2]},
+    smug:{L:[[".....","k...k",".kkk."],-6,-2]},
+  },
+  mouth:{
+    flat:[["...m...","..ccc.."],-3,3],
+    frown:[["...m...","..mcm..",".c...c."],-3,3],
+    smirk:[["...m.c.","..cmm..","......."],-3,3],
+    open:[["..rrr..","..ror..","...o..."],-3,3],
+    cat:[["...m...","..m.m.."],-3,3],
+  }
+};
+// k=1 side face (3/4 to the right): cols -6..8 (idx=col+6), rows -5..4 (idx=row+5)
+const SIDE1={
+  base:[
+  "...............",
+  ".....s.s.......",
+  "....s.s.s......",
+  "...............",
+  "...............",
+  "..s............",
+  "..s.t..ttwn.vv.",
+  "........wcw.v..",
+  ".......www.....",
+  "..............."],
+  eyes:{half:["...kkk.kkk.....","....Ep.Ehp.....","....ep.epp....."],closed:["...............","...k...........","....kk.kkk....."]},
+  eo:-2
+};
+
+function stampFace(g,F,hx,hy,mood,part){
+  const ox=Math.floor(F.base[0].length/2),oy=Math.floor(F.base.length/2);
+  g.tpl(F.base,hx,hy,ox,oy,{part});
+  const MT=F.moods&&F.moods[mood];
+  const ek=MT?MT.e:({deadpan:'half',blink:'closed',grumpy:'grump',smug:'smug',ecstatic:'wide',side:'side'}[mood]||'half');
+  const E=F.eyes[ek];const [rows,c0,r0]=E.L;
+  g.tpl(rows,hx+c0,hy+r0,0,0,{part});
+  const R=E.R||[rows.map(r=>r.split('').reverse().join('')),-c0-rows[0].length+1,r0];
+  g.tpl(R[0],hx+R[1],hy+R[2],0,0,{part});
+  const mk=MT?MT.m:({deadpan:'flat',blink:'flat',grumpy:'frown',smug:'smirk',ecstatic:'open',side:'flat'}[mood]||'flat');
+  const Mo=F.mouth[mk];g.tpl(Mo[0],hx+Mo[1],hy+Mo[2],0,0,{part,any:true});
+  if(MT&&MT.x)for(const [rows,c0,r0,any] of MT.x)g.tpl(rows,hx+c0,hy+r0,0,0,{part,any:!!any});
+  if(mood==='ecstatic'&&!MT){g.dec.push([hx+1,hy+6,PAL.drool]);g.dec.push([hx+1,hy+7,PAL.drool])}
+}
+
+// ---------- shape presets (units; scaled by k) ----------
+// [x,y,rx,ry]; y is up from the ground line (negative). The body is a mound (bell) the head sinks into, spreading on the floor.
+const FRONT={
+  classic:{head:[0,-21,6.4,5.4],cheek:[4,1.6,3.6,3.2],mound:[0,-10,11.4,10],spread:[0,-4,13.6,4.4],haunch:[10.2,-4.4,4.4,4.4],hfoot:[12.4,-1.1,2.4,1.25],
+    fleg:[3.4,-5.4,1.5],fpaw:[3.6,-1.2,2.1,1.3],belly:[0,-7.6,6.4,5.6],bellyFront:true,bib:[0,-15,3.2,2.5],
+    ear:[-6.6,-2,-1.8,-5,-6.4,-10.2],tail:1},
+  grow:{head:[0,-.7,0,0],cheek:[.3,0,.3,.2],mound:[0,-1.5,3.6,1.6],spread:[0,0,4,.6],haunch:[3.2,0,.8,.6],hfoot:[4,0,0,0],belly:[0,-.6,2.8,1.4],bib:[0,-.5,.3,.1],fpaw:[.6,0,.1,0],fleg:[.6,0,0]}
+};
+const SIDE={
+  classic:{body:[0,-8.2,9.4,6.2],sag:[1.2,-4.8,8,4],haunch:[-6,-6,4.6,5],chest:[6.6,-7.4,4.6,5.2],head:[10.6,-11.4,5,4.6],cheek:[.6,1.4,4,3.4],
+    legs:[[7.4,-4,7.6,-1.3,0],[4.6,-4,4.6,-1.3,1],[-3.6,-4,-3.4,-1.3,0],[-6.6,-4,-6.8,-1.3,1]],tail:[[-9.6,-9],[-11.6,-10.6],[-12.4,-13.4],[-11.6,-16],[-10,-16.8]],
+    ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]},
+  grow:{body:[0,-2,2.8,2.2],sag:[.5,.1,2.8,1],haunch:[-2.1,-.6,1,1],chest:[2.2,-.8,1,1.2],head:[2.4,-1.4,.2,.2],cheek:[.1,0,.2,.1]}
+};
+function gr(a,b,F){return a.map((v,i)=>v+(b&&b[i]||0)*F)}
+function dims(S,G,F){const D={};for(const key in S)D[key]=Array.isArray(S[key])&&typeof S[key][0]==='number'&&G[key]?gr(S[key],G[key],F):S[key];return D}
+function putCrown(g,V,hx,hy,pH,dx=0){const C=V.crown||CROWNS.nl,cw=C.r[0].length,ch=C.r.length;let top=Math.floor(hy);while(g.get(Math.floor(hx),top-1)&&g.pid(Math.floor(hx),top-1)===pH)top--;
+  const pC=g.part({});const ox=Math.floor(hx)-Math.floor(cw/2)+dx,oy=top-ch+1+(C.sink||0);
+  C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(ox+i,oy+j,C.c[c],pC)}})}
+
+// ---------- FRONT (title pose) ----------
+function buildFront(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,mood=st.mood||'deadpan',S=V.front,D=dims(S,V.frontGrow||FRONT.grow,F);
+  D.mound=[0,D.mound[1]-.12*br,D.mound[2]+.4*br,D.mound[3]+.3*br];D.spread=[0,D.spread[1],D.spread[2]+.45*br,D.spread[3]];D.belly=[0,D.belly[1]-.12*br,D.belly[2]+.45*br,D.belly[3]+.35*br];
+  const halfW=Math.max(D.spread[2],D.haunch[0]+D.haunch[2],D.hfoot[0]+D.hfoot[2],D.haunch[0]+D.haunch[2]*.4+7)+3;
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil((36+F*3)*k)+6;
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const hx=cx,hy=Math.floor(Y(D.head[1]))+.5;
+  // ears (behind head)
+  const ea=S.ear,eMood=mood==='grumpy'?1:mood==='ecstatic'?-1:0;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k]});
+    let tx=ea[4],ty=ea[5];if(eMood===1){tx=ea[4]-2.8;ty=ea[5]+3.4}if(eMood===-1){ty-=.7}
+    g.tri(hx+sd*ea[0]*k,hy+ea[1]*k,hx+sd*ea[2]*k,hy+ea[3]*k,hx+sd*tx*k,hy+ty*k,M.FUR,p);
+    const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+lerp(iy,ty,.15)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+lerp(ea[3],ty,.28)*k,hx+sd*lerp(ix,tx,.78)*k,hy+lerp(iy,ty,.78)*k,M.IEAR,p)}
+  // body mound + floor spread
+  const mf=E(D.mound);const pMo=g.part({form:[mf[0],mf[1]+2*k,mf[2]*1.05,mf[3]*1.1],ground:GY,pat:patHoop(mf[0],mf[1],mf[2],mf[3],k,11,.46,V.hoopSag||.9)});
+  g.ell(...mf,M.FUR,pMo,{maxY});g.ell(...E(D.spread),M.FUR,pMo,{maxY});
+  // tail: out from behind the right haunch, along the floor, curling up outside the body (tip flicks)
+  if(S.tail){const tf=st.tail||0,tb=D.haunch[0]+D.haunch[2]*.4;
+    const tpts=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9+Math.abs(tf)*.3)],[X(tb+3.6+tf*1.6),Y(-7.2+Math.abs(tf)*.5)]];
+    if(k<1.2){tpts[4][1]-=.6;tpts[5][1]-=1.1}
+    const pT=g.part({line:V.lines,pat:patTailF(15,k)});g.tube(tpts,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})}
+  for(const sd of [-1,1]){const h=[X(sd*D.haunch[0]),Y(D.haunch[1]),D.haunch[2]*k,D.haunch[3]*k];
+    const p=g.part({form:h,ground:GY,line:V.lines,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*D.hfoot[0]),Y(D.hfoot[1]),D.hfoot[2]*k,D.hfoot[3]*k];const p=g.part({form:f,ground:GY,line:V.lines});g.ell(...f,M.PAW,p,{maxY})}
+  const drawBelly=()=>{const b=E(D.belly);const p=g.part({form:b,ground:GY,line:V.lines&&S.bellyFront,pat2:patSpots(5,k)});g.ell(...b,M.BUFF,p,{maxY})};
+  if(!S.bellyFront)drawBelly();
+  for(const sd of [-1,1]){const lx=X(sd*D.fleg[0]);const p=g.part({line:V.lines,form:[lx,Y(D.fleg[1]/2),D.fleg[2]*k,-D.fleg[1]/2*k],pat:patRings(Y(D.fleg[1]),Y(-2.2),k,sd>0?1.3:0)});
+    g.tube([[lx,Y(D.fleg[1])],[lx,Y(-1.6)]],D.fleg[2]*k,D.fleg[2]*k,M.FUR,p,{maxY});
+    const pf=[X(sd*D.fpaw[0]),Y(D.fpaw[1]),D.fpaw[2]*k,D.fpaw[3]*k];const pp=g.part({line:V.lines,form:pf,ground:GY});g.ell(...pf,M.PAW,pp,{maxY})}
+  if(S.bellyFront)drawBelly();
+  // bib (white throat)
+  const bb=E(D.bib);const pB=g.part({form:[bb[0],bb[1]+bb[3]*.4,bb[2],bb[3]],noline:true});g.ell(bb[0],bb[1],bb[2],bb[3]*1.25,M.WHITE,pB);
+  // head + jowls
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:V.lines});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  stampFace(g,V.face||FACE1,Math.floor(hx),Math.floor(hy),st.blink?(mood==='deadpan'?'blink':mood):mood,pH);
+  if(st.crown!==false)putCrown(g,V,hx,hy,pH);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy),hb:Math.ceil(hy+(D.head[3]+D.cheek[1]*.6)*k),hw:Math.ceil((D.cheek[0]+D.cheek[2]+2.2)*k)};
+}
+
+// ---------- SIDE (gameplay pose, facing right) ----------
+function buildSide(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side,D=dims(S,V.sideGrow||SIDE.grow,F);
+  D.body=[D.body[0],D.body[1]-.12*br,D.body[2]+.3*br,D.body[3]+.3*br];D.sag=[D.sag[0],D.sag[1],D.sag[2]+.35*br,D.sag[3]+.35*br];
+  const back=Math.max(-D.haunch[0]+D.haunch[2],-D.body[0]+D.body[2],13+2.4*F)+1,front=D.head[0]+D.cheek[0]+D.cheek[2]+4;
+  const gw=Math.ceil((back+front)*k)+6,gh=Math.ceil((24+5*F)*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const sh=-2.4*F,lf=F*1.4;
+  // tail
+  const tw=st.tail||0;const tp=S.tail.map(([x,y],i)=>[X(x+sh+(i>=3?tw*(i-2)*.7:0)),Y(y-F*1.6+(i>=3?Math.abs(tw)*.4:0))]);
+  const pT=g.part({form:[tp[2][0],tp[2][1],2*k,4*k],pat:patTail(10,k)});g.tube(tp,1.35*k,1.05*k,M.FUR,pT);
+  const legX=l=>l[0]<0?sh*.6:lf;
+  for(const l of D.legs)if(l[4]){const p=g.part({far:true,pat:patRings(Y(l[1]),Y(-2),k)});const dx=legX(l);g.tube([[X(l[0]+dx),Y(l[1])],[X(l[2]+dx),Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});
+    g.ell(X(l[2]+dx)+.3*k,Y(-1.2),1.9*k,1.2*k,M.PAW,p,{maxY})}
+  const bf=E(D.body);const pBo=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,7)});
+  g.ell(...bf,M.FUR,pBo,{maxY});g.ell(...E(D.sag),M.FUR,pBo,{maxY});g.ell(...E(D.chest),M.FUR,pBo,{maxY});
+  const bellyTop=Y(D.sag[1]+D.sag[3]*.2);for(let y=Math.floor(bellyTop);y<GY;y++)for(let x=0;x<gw;x++){if(g.m[y*gw+x]===M.FUR&&g.p[y*gw+x]===pBo&&x>X(D.haunch[0]+1.5)&&x<X(D.chest[0]+1)){g.m[y*gw+x]=M.BUFF}}
+  const hf=E(D.haunch);const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,3)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const l of D.legs)if(!l[4]){const dx=legX(l),lx0=X(l[0]+dx),lx1=X(l[2]+dx);const p=g.part({line:V.lines,pat:patRings(Y(l[1]),Y(-2),k,1)});
+    g.tube([[lx0,Y(l[1])],[lx1,Y(l[3])]],1.35*k,1.3*k,M.FUR,p,{maxY});const pp=g.part({line:V.lines});g.ell(lx1+.3*k,Y(-1.2),1.9*k,1.2*k,M.PAW,pp,{maxY})}
+  const th=[X(D.chest[0]+2.4),Y(D.chest[1]-2.2),2*k,2.4*k];const pW=g.part({});g.ell(...th,M.WHITE,pW,{only:(m)=>m===M.FUR||m===M.BUFF});
+  const hx=Math.floor(X(D.head[0]))+.5,hy=Math.floor(Y(D.head[1]))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0});g.tri(hx+e[0]*k,hy+e[1]*k,hx+e[2]*k,hy+e[3]*k,hx+e[4]*k,hy+e[5]*k,M.FUR,pp);
+    g.tri(hx+lerp(e[0],e[2],.3)*k,hy+lerp(e[1],e[3],.3)*k,hx+lerp(e[0],e[2],.75)*k,hy+lerp(e[1],e[3],.75)*k,hx+lerp(lerp(e[0],e[2],.5),e[4],.7)*k,hy+lerp(lerp(e[1],e[3],.5),e[5],.7)*k,M.IEAR,pp)}
+  const pH=g.part({form:[hx,hy,D.head[2]*k,D.head[3]*k],line:V.lines});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);g.ell(hx+D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes[st.blink?'closed':'half'],Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  if(st.crown)putCrown(g,V,hx,hy,pH,SF.crownDx||0);
+  return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)};
+}
+
+// ---------- FLOP (Ranni's signature: flat on her side, belly spread, legs out) ----------
+function buildFlop(V,st){
+  const k=V.k,F=st.F||0,br=st.br||0,S=V.side;
+  const L=13+3*F,Hb=5.4+1.6*F;
+  const gw=Math.ceil((2*L+18)*k)+6,gh=Math.ceil((Hb*2+8)*k)+6;
+  const g=Grid(gw,gh),ox=Math.ceil((L+8)*k)+2,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k;
+  // tail along the floor behind
+  const tw=st.tail||0;const pT=g.part({pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-2),Y(-1.6)],[X(-L-6),Y(-1.3)],[X(-L-9),Y(-1.6-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  // far legs (stretched)
+  const legs=[[[-L+4,-3],[-L-2.2,-1.5]],[[L-5,-2.8],[L+.4,-1.4]]];
+  for(const [a,b] of legs){const p=g.part({far:true,pat:patRings(0,GY+9,k)});g.tube([[X(a[0]+1.4),Y(a[1]-1)],[X(b[0]+1.6),Y(b[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(b[0]+1.6+(b[0]<0?-.8:.8)),Y(b[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  // body: a puddle of cat
+  const bf=[X(0),Y(-Hb+.2-.2*br),(L+.3*br)*k,(Hb+.3*br)*k];const pB=g.part({form:bf,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k,9)});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-2.6),(L+1.4)*k,2.8*k,M.FUR,pB,{maxY});
+  // belly toward us: pale band low down
+  for(let y=Math.floor(Y(-3.6-.5*F));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L+4)&&x<X(L-4))g.m[i]=M.BUFF}
+  const hf=[X(-L+5),Y(-Hb*.8),4.6*k,4.4*k];const pHa=g.part({form:hf,ground:GY,line:V.lines,pat:patHaunch(hf[0],hf[1],hf[2],hf[3],k,-1,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  // near legs out front
+  for(const [a,b] of legs){const p=g.part({line:V.lines,pat:patRings(0,GY+9,k,1)});g.tube([[X(a[0]),Y(a[1]-.2)],[X(b[0]),Y(b[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({line:V.lines});g.ell(X(b[0]+(b[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  // head resting on the floor, cheek squashed
+  const hx=Math.floor(X(L+1.4))+.5,hy=Math.floor(Y(-4.4))+.5;
+  const pE=g.part({});for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:V.lines,ground:GY});
+  g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes[st.blink?'closed':'half'],Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  if(st.crown){const C=V.crown||CROWNS.nl,cw=C.r[0].length,ch=C.r.length;const pC=g.part({});const cx0=Math.floor(hx+2*k),cy0=Math.floor(hy-4.2*k)-ch+2;
+    C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(cx0+i+Math.floor(j*.5),cy0+j,C.c[c],pC)}})}
+  return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh};
+}
+const FACE2={"base": [".........................................", ".........................................", ".........................................", ".................S..S..S.................", ".................s..S..s.................", ".............s...s..s..s...s.............", "............s...s...s...s...s............", "............s...s...s...s...s............", "...............s...s.s...s...............", "..................s...s..................", "...........sttttt..ttt..ttttts...........", "..........s........ttt........s..........", "..........t.......ttttt.......t..........", ".........st.......ttttt.......ts.........", ".......ss..tttttt.nhnnn.tttttt..ss.......", "......s............NnN............s......", "Vv.......s.....wwww.N.wwww.....s.......vV", "..vv...ss.....wwWwww.wwwWww.....ss...vv..", "......s.......WWwWwwwwwWwWW.......s......", "..vv...........WwwwwwwwwwW...........vv..", "Vv..............wwwwwwwww..............vV", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", "........................................."], "eyes": {"half": {"L": [[".kkkkk.", "kEEhpEk", ".eeppe."], -9, -2], "R": [[".kkkkk.", "kEhpEEk", ".eppee."], 3, -2]}, "side": {"L": [[".kkkkk.", "khpEEEk", ".ppeee."], -9, -2], "R": [[".kkkkk.", "khpEEEk", ".ppeee."], 3, -2]}, "closed": {"L": [[".......", "k.....k", ".kkkkk."], -9, -2]}, "wide": {"L": [["..EEE..", ".EhppE.", "eepppee", "eepppee", ".eeeee."], -9, -4], "R": [["..EEE..", ".EhppE.", "eepppee", "eepppee", ".eeeee."], 3, -4]}, "grump": {"L": [[".......", ".kkkkk.", "kkkkkkk", "khpEEEk", ".ppeee."], -9, -4], "R": [[".......", ".kkkkk.", "kkkkkkk", "khpEEEk", ".ppeee."], 3, -4]}, "smug": {"L": [["..sss..", ".......", "k.....k", ".kkkkk."], -9, -4]}}, "mouth": {"flat": [["...m...", ".ccmcc.", "......."], -3, 4], "frown": [["...m...", "..cmc..", ".c...c.", "c.....c"], -3, 4], "smirk": [["...m..c", "..cmmc.", ".c....."], -3, 4], "open": [["..rmr..", ".rrrrr.", ".rooor.", "..ooo.."], -3, 4]}};
+const FACE15={"base": [".................................", ".................................", ".................................", "..............s.S.s..............", "..........s..s..s..s..s..........", "..........s..s..s..s..s..........", "............s..s.s..s............", "..........tttt.....tttt..........", "................t................", ".........t....t.t.t....t.........", ".......s.t....t...t....t.s.......", ".....ss...tttt.nnn.tttt...ss.....", ".v...........wwwNwww...........v.", "..vv..ss....wWwwwwwWw....ss..vv..", ".....s......wwWwwwWww......s.....", "..vv.........wwwwwww.........vv..", ".v............wwwww............v.", "..............wwwww..............", "..............wwwww..............", "..............wwwww..............", "................................."], "eyes": {"half": {"L": [[".kkkkk", "kEEhpE", ".eeppe", "..eee."], -8, -2], "R": [["kkkkk.", "EhpEEk", "eppee.", ".eee.."], 3, -2]}, "side": {"L": [[".kkkkk", "khpEEE", ".ppeee", "..eee."], -8, -2], "R": [["kkkkk.", "hpEEEk", "ppeee.", ".eee.."], 3, -2]}, "closed": {"L": [["......", "k.....", ".kkkkk"], -8, -2]}, "wide": {"L": [["..EEE.", ".Ehppe", ".epppe", ".epppe", "..eee."], -8, -3], "R": [[".EEE..", "Ehppe.", "epppe.", "epppe.", ".eee.."], 3, -3]}, "grump": {"L": [[".kkkkk", ".kkkkk", "khpEEE", ".ppeee"], -8, -3], "R": [["kkkkk.", "kkkkk.", "hpEEEk", "ppeee."], 3, -3]}, "smug": {"L": [["......", "k....k", ".kkkk."], -8, -1]}}, "mouth": {"flat": [["..m..", ".cmc.", "....."], -2, 3], "frown": [["..m..", ".cmc.", "c...c"], -2, 3], "smirk": [["..m.c", ".cmc.", "c...."], -2, 3], "open": [[".rmr.", ".ror.", "..o.."], -2, 3]}};
+const SIDE2={"base": ["..............................", "..............................", "...............s..............", "...........s.s..s.............", ".........s.s.s................", ".........s.s..s...............", "........s...s.................", "..............................", "...............tt.............", "..............................", "........t..........t..........", ".....s.............t..........", "...ss....t....tttt...nn.......", ".....................nN...v...", ".....s.............www..vv....", "...ss.............wWwm........", ".................wwwcc..vv....", "................www.......vv..", "..............................", "..............................", ".............................."], "ox": 12, "oy": 11, "eyes": {"half": [".........kk...kkkkk...........", ".........Ep..kEEppE...........", ".........ep..eeeppk...........", ".............................."], "closed": ["..............................", ".............k....k...........", ".........kk...kkkk............", ".............................."]}, "eo": -2};
+const SIDE15={"base": [".......................", "............s..........", "........s.s............", "........s.s............", ".......s...s...........", "......s................", ".......................", ".......................", "....s.t................", "...s...t..ttt...nn...v.", "..............wwN..vv..", "...ss........wwwm......", "............wwwc...vv..", "............www......v.", ".......................", "......................."], "ox": 9, "oy": 8, "eyes": {"half": ["......kk..kkkk.........", "......Ep.kEhpE.........", "......ep..eppe........."], "closed": [".......................", ".........k.............", "......kk..kkkk........."]}, "eo": -2};
+const CHUNK_FRONT={head:[0,-19,6.6,5.4],cheek:[4.4,1.8,3.9,3.4],mound:[0,-9.4,13.2,10.2],spread:[0,-4,15.2,4.8],haunch:[11.4,-4.2,4.6,4.4],hfoot:[13.8,-1.1,2.4,1.2],
+  fleg:[4.4,-4,1.4],fpaw:[4.6,-1.1,2.1,1.2],belly:[0,-6.4,7.8,5.6],bellyFront:true,bib:[0,-13.8,3.4,2.3],ear:[-6.8,-2,-1.9,-5,-6.6,-10],tail:1};
+const CHUNK_SIDE={body:[0,-8.4,10,6.8],sag:[1.6,-4.4,8.8,4.3],haunch:[-6.4,-6,4.9,5.3],chest:[7,-7,5,5.6],head:[10.8,-10.2,5.2,4.8],cheek:[.8,1.7,4.2,3.6],
+  legs:[[7.8,-3.4,8,-1.3,0],[5,-3.4,5,-1.3,1],[-3.8,-3.4,-3.6,-1.3,0],[-6.8,-3.4,-7,-1.3,1]],tail:[[-10,-9.2],[-12,-10.6],[-12.8,-13.2],[-12,-15.6],[-10.4,-16.4]],
+  ears:[[-2.4,-3,.1,-4.3,-1.8,-7.4],[1,-4.4,4.2,-2.8,3.2,-7.6]]};
+const VARS={
+  V1:{k:1,front:FRONT.classic,side:SIDE.classic,st:{mode:'edge'},lines:false,crown:CROWNS.nl,face:FACE1},
+  V2:{k:1,front:CHUNK_FRONT,side:CHUNK_SIDE,st:{mode:'edge'},lines:false,crown:CROWNS.nl,face:FACE1},
+};
+CROWNS.big={r:["o.....o.....o","Y.....Y.....Y","YY...YyY...YY","YyY.YyyYY.YYY","YyYYYyYYYYYYd","YRYYYBYYYRYYd","yYYYYYYYYYYYd","ddddddddddddd"],c:{o:'#fff6c8',Y:'#ffd23a',y:'#fff09a',d:'#c98a1e',R:'#ff3a5a',B:'#4fd0ff'},sink:1};
+CROWNS.mid={r:["o...o...o","Y..yYY..Y","YyYyYYYYd","YRYYBYYRd","ddddddddd"],c:{o:'#fff6c8',Y:'#ffd23a',y:'#fff09a',d:'#c98a1e',R:'#ff3a5a',B:'#4fd0ff'},sink:1};
+VARS.V3={k:2,front:CHUNK_FRONT,side:CHUNK_SIDE,st:{mode:'form',hue:true},lines:true,crown:CROWNS.big,face:FACE2,sideFace:SIDE2};
+const JOWL_FRONT=Object.assign({},CHUNK_FRONT,{head:[0,-18.6,6.4,5.2],cheek:[4.9,2,4.2,3.6],ear:[-6,-2.4,-1.8,-4.8,-5.2,-8.8],bib:[0,-13.2,3.6,2.4]});
+VARS.V4={k:1.5,front:JOWL_FRONT,side:CHUNK_SIDE,st:{mode:'form',hue:true},lines:true,crown:CROWNS.mid,face:FACE15,sideFace:SIDE15};
+Object.assign(VARS.V1,{name:'FAITHFUL',pitch:'The exact Nine Lives cat recipe: same 1-pixel outline, top rim light, flat 1-pixel stripes, tiny eyes and the Nine Lives crown. Just a lot more cat.'});
+Object.assign(VARS.V2,{name:'CHUNK',pitch:'Same recipe, heavier build: the head sinks into the shoulders, the belly hangs to the floor, the legs are stubs. Reads as fat from across the room.'});
+Object.assign(VARS.V3,{name:'PODIUM',pitch:'Twice the pixels for the title and podium, shaded like the Nine Lives lucky-cat statue: round form, inner lines, a real face, stripes that wrap her body.',
+  note:'In a level this sprite would be very large, so it suits the title, podium and weigh-ins; pair it with V2 or V4 for gameplay.'});
+Object.assign(VARS.V4,{name:'MY PICK · JOWLS',pitch:'In between: big enough for her face to act, small enough to play. Huge jowls, heavy lids, statue shading, and her signature move from the video: the flop.',flop:true});
+VARS.V1.titleSc=3;VARS.V2.titleSc=3;VARS.V3.titleSc=2;VARS.V4.titleSc=2;VARS.V3.sheetSc=1;
+// ================= PAGE: Nine Lives setup (480x270 logical, sprite pixel = 2 game px) =================
+const LW=480,LH=270,SC=2;
+let T=0,FROZEN=null;
+const R=Math.random;
+const hsl=(h,s=100,l=60,a=1)=>`hsla(${mod(h,360)|0},${s}%,${l}%,${a})`;
+const rgba=(hex,a)=>{const [r,g,b]=h2r(hex);return `rgba(${r},${g},${b},${a})`};
+
+// ---- bitmap font (Nine Lives 5x7) ----
+const GKEYS=Object.keys(GL),GIDX={};GKEYS.forEach((k,i)=>GIDX[k]=i);
+const fontW=mkC(GKEYS.length*6,8);{const x=fontW.getContext('2d');x.fillStyle='#fff';GKEYS.forEach((k,i)=>GL[k].forEach((row,j)=>{for(let b=0;b<5;b++)if(row&(16>>b))x.fillRect(i*6+b,j,1,1)}))}
+const fontCache=new Map();
+function fontTint(col){let c=fontCache.get(col);if(c)return c;c=mkC(fontW.width,8);const x=c.getContext('2d');x.drawImage(fontW,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,c.width,8);fontCache.set(col,c);return c}
+const up=s=>(''+s).toUpperCase();
+const tw=(s,sc=1)=>{s=up(s);return s.length?s.length*6*sc-sc:0};
+function glyphs(ctx,s,x,y,col,sc){const a=fontTint(col);s=up(s);for(let i=0;i<s.length;i++){const gi=GIDX[s[i]];if(gi===undefined||s[i]===' ')continue;ctx.drawImage(a,gi*6,0,5,7,x+i*6*sc,y,5*sc,7*sc)}}
+function txt(ctx,s,x,y,col='#f4f0e8',o={}){s=up(s);const sc=o.sc||1;const w=tw(s,sc);x=Math.round(o.al==='center'?x-w/2:o.al==='right'?x-w:x);y=Math.round(y);
+  if(o.ol){const d=Math.max(1,sc>>1);for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[1,1]])glyphs(ctx,s,x+dx*d,y+dy*d,o.ol,sc)}
+  else if(o.sh!==false)glyphs(ctx,s,x+Math.max(1,sc>>1),y+Math.max(1,sc>>1),o.sh||'#0b0614',sc);
+  glyphs(ctx,s,x,y,col,sc);return w}
+
+// ---- draw primitives (Nine Lives) ----
+function rect(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function box(c,x,y,w,h,col){rect(c,x+1,y,w-2,h,col);rect(c,x,y+1,w,h-2,col)}
+function pxEll(c,cx,cy,rx,ry,col){c.fillStyle=col;for(let j=-Math.ceil(ry);j<=Math.ceil(ry);j++){const k=1-(j/ry)**2;if(k<0)continue;const hw=rx*Math.sqrt(k);c.fillRect(Math.round(cx-hw),Math.round(cy+j),Math.round(hw*2),1)}}
+const glowCache=new Map();
+function glow(c,x,y,r,hex,a=1){if(a<=.01||r<=0)return;let t=glowCache.get(hex);if(!t){t=mkC(64,64);const g=t.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,rgba(hex,1));gr.addColorStop(.35,rgba(hex,.35));gr.addColorStop(1,rgba(hex,0));g.fillStyle=gr;g.fillRect(0,0,64,64);glowCache.set(hex,t)}
+  c.save();c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,a);c.imageSmoothingEnabled=true;c.drawImage(t,x-r,y-r,r*2,r*2);c.restore()}
+function panel(c,x,y,w,h,fill='#160d2a',edge='#4b3470',glowC){if(glowC){c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.18;box(c,x-2,y-2,w+4,h+4,glowC);c.restore()}
+  box(c,x-1,y-1,w+2,h+2,'#07040d');box(c,x,y,w,h,edge);box(c,x+1,y+1,w-2,h-2,fill);rect(c,x+2,y+1,w-4,1,'rgba(255,255,255,.1)')}
+function btn(c,x,y,w,h,label,o={}){const col=o.c||'#ff5fd1',p=o.pulse?.5+.5*Math.sin(T*5):0;panel(c,x,y,w,h,'#1a0f2e',col,col);if(p>0)glow(c,x+w/2,y+h/2,w*.6,col,.12*p);txt(c,label,x+w/2,y+Math.round(h/2-3.5*(o.sc||1)),'#fff',{al:'center',sc:o.sc||1})}
+const sprCache=new Map();
+function spr(key,fn){let s=sprCache.get(key);if(!s){s=trim(fn());sprCache.set(key,s)}return s}
+// crop transparent margins, keep the feet anchor
+function trim(s){const c=s.img,x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=-1,y1=-1;
+  for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(d[(y*c.width+i)*4+3]){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
+  const o=mkC(x1-x0+1,y1-y0+1);o.getContext('2d').drawImage(c,-x0,-y0);return Object.assign({},s,{img:o,ax:s.ax-x0,ay:s.ay-y0,hx:s.hx!==undefined?s.hx-x0:undefined,hy:s.hy!==undefined?s.hy-y0:undefined,hb:s.hb!==undefined?s.hb-y0:undefined})}
+// draw sprite with its feet anchor at (x,y) in logical px
+function drawS(c,s,x,y,sc=SC,o={}){c.save();if(o.a!==undefined)c.globalAlpha=o.a;
+  if(o.flip){c.translate(Math.round(x),0);c.scale(-1,1);c.drawImage(s.img,Math.round(-s.ax*sc),Math.round(y-s.ay*sc),s.img.width*sc,s.img.height*sc)}
+  else c.drawImage(s.img,Math.round(x-s.ax*sc),Math.round(y-s.ay*sc),s.img.width*sc,s.img.height*sc);c.restore()}
+function shadowBlob(c,x,y,w){c.save();c.globalAlpha=.35;pxEll(c,x,y,w,Math.max(2,w*.13),'#05030a');c.restore()}
+
+// ---- small props (Nine Lives string-sprite recipe) ----
+const PPAL={k:'#120a1a',Y:'#ffd23a',O:'#e89a1a',W:'#3a2010',w:'#f4f0e8',G:'#5cbf4a',g:'#9be04a',L:'#8ad06a',R:'#d8283a',B:'#8a4a24',b:'#c47a3a',T:'#ffd9a0',P:'#ff9fb4',s:'#c8ccd4'};
+const PROPS={
+  fish:["..kkkk.kk",".kYYYYkYk","kWYYYYYk.",".kOOOOkYk","..kkkk.kk"],
+  burger:["..kkkkk..",".kbTbTbk.","kbbbbbbbk","kGgGgGgGk","kRRRRRRRk","kBBBBBBBk",".kbbbbbk.","..kkkkk.."],
+  broc:[".kk.kk.","kGgkgGk","kgGGGgk",".kGgGk.","..kLk..","..kLk..","..kkk.."],
+  bowl:[".kkkkkkk.","kbYbYbYbk","kRRRRRRRk",".kRRRRRk.","..kkkkk.."],
+};
+const propCache={};
+function prop(n){let c=propCache[n];if(c)return c;const rows=PROPS[n],h=rows.length,w=rows[0].length;c=mkC(w,h);const x=c.getContext('2d');rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){const ch=r[i];if(ch==='.')continue;x.fillStyle=PPAL[ch];x.fillRect(i,j,1,1)}});propCache[n]=c;return c}
+function drawProp(c,n,x,y,sc=SC){const p=prop(n);c.drawImage(p,Math.round(x-p.width*sc/2),Math.round(y-p.height*sc),p.width*sc,p.height*sc)}
+function nlSprite(n){const s=NLCAT[n],c=mkC(s.rows[0].length,s.rows.length),x=c.getContext('2d');s.rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){if(r[i]==='.')continue;x.fillStyle=s.pal[r[i]];x.fillRect(i,j,1,1)}});return trim({img:c,ax:11,ay:21})}
+const NLS={};
+
+// thought bubble (Nine Lives panel language)
+function bubble(c,s,x,y,tx,ty,a=1){if(a<=0)return;c.save();c.globalAlpha=a;const w=tw(s)+12,h=15;const bx=Math.round(x-w/2),by=Math.round(y-h);
+  box(c,bx-1,by-1,w+2,h+2,'#0b0614');box(c,bx,by,w,h,'#f4f0e8');rect(c,bx+1,by+h-2,w-2,1,'#cfc4dc');
+  const dx=tx-x,dy=ty-y;pxEll(c,x+dx*.35,y+dy*.35+2,2.5,2.5,'#0b0614');pxEll(c,x+dx*.35,y+dy*.35+2,1.5,1.5,'#f4f0e8');pxEll(c,x+dx*.65,y+dy*.65+2,1.5,1.5,'#0b0614');rect(c,x+dx*.65,y+dy*.65+2,1,1,'#f4f0e8');
+  txt(c,s,x,by+4,'#2a1a30',{al:'center',sh:false});c.restore()}
+
+// ---- Ranni animation state (idle: breathe, slow blink, tail) ----
+function idleState(t,seed=0){const br=Math.round((.5+.5*Math.sin(t*2*Math.PI/2.8))*2)/2;
+  const bt=(t+seed)%4.6,blink=bt>4.2?1:0;
+  const tp=(t+seed*.7)%3.2,tail=tp<.25?1:tp<.5?0:tp<.75?-1:0;
+  return {br,blink,tail}}
+function front(vn,st){const V=VARS[vn];const key=[vn,'F',st.F||0,st.br||0,st.blink?1:0,st.tail||0,st.mood||'deadpan',st.crown===false?0:1].join('|');return spr(key,()=>buildFront(V,st))}
+function side(vn,st){const V=VARS[vn];const key=[vn,'S',st.F||0,st.br||0,st.blink?1:0,st.tail||0,st.crown?1:0].join('|');return spr(key,()=>buildSide(V,st))}
+function flop(vn,st){const V=VARS[vn];const key=[vn,'L',st.F||0,st.br||0,st.blink?1:0,st.tail||0,st.crown?1:0].join('|');return spr(key,()=>buildFlop(V,st))}
+
+// ---- backdrops ----
+const bgCache={};
+function stageBg(){if(bgCache.stage)return bgCache.stage;const c=mkC(LW,LH),x=c.getContext('2d');x.imageSmoothingEnabled=false;
+  const g=x.createLinearGradient(0,0,0,LH);g.addColorStop(0,'#120820');g.addColorStop(.75,'#2a0f2e');g.addColorStop(1,'#1a0816');x.fillStyle=g;x.fillRect(0,0,LW,LH);
+  // back wall panels
+  for(let i=0;i<12;i++){const px=i*42-6;rect(x,px,30,30,150,'rgba(255,255,255,.025)');rect(x,px,30,30,1,'rgba(255,255,255,.05)')}
+  // curtains (velvet folds)
+  const cur=(x0,w,flip)=>{for(let i=0;i<w;i++){const f=Math.sin(i/w*Math.PI*4.5),col=f>.55?'#8a1c34':f>.1?'#6a1228':f>-.5?'#4e0c1e':'#360814';const xx=flip?LW-1-x0-i:x0+i;
+      const sway=Math.round(Math.sin(i*.09)*2);rect(x,xx,0,1,214+sway,col)}
+    for(let i=0;i<w;i+=3){const xx=flip?LW-1-x0-i:x0+i;rect(x,xx,206+Math.round(Math.sin(i*.4)*2),2,8,'#360814')}};
+  cur(0,58,false);cur(0,58,true);
+  // valance + gold fringe
+  for(let i=0;i<LW;i++){const sc=Math.round(Math.abs(Math.sin(i/LW*Math.PI*8))*7);rect(x,i,0,1,16+sc,(i%40<20)?'#6a1228':'#5a0f22');rect(x,i,16+sc,1,1,'#ffd23a');if(i%3===0)rect(x,i,17+sc,1,2,'#c98a1e')}
+  // floor boards
+  rect(x,0,214,LW,LH-214,'#160a1c');rect(x,0,214,LW,2,'#2a1a38');for(let i=0;i<LW;i+=37)rect(x,i,216,1,LH-216,'#1e1026');
+  for(let y=230;y<LH;y+=14)rect(x,0,y,LW,1,'#1c0e24');
+  bgCache.stage=c;return c}
+function kitchenBg(){if(bgCache.kitchen)return bgCache.kitchen;const c=mkC(LW,LH),x=c.getContext('2d');x.imageSmoothingEnabled=false;
+  const g=x.createLinearGradient(0,0,0,214);g.addColorStop(0,'#160c26');g.addColorStop(1,'#24123a');x.fillStyle=g;x.fillRect(0,0,LW,LH);
+  // wall tiles
+  for(let y=118;y<168;y+=8)for(let i=0;i<LW;i+=12){rect(x,i+((y/8)%2?6:0),y,11,7,'#2c1a44');rect(x,i+((y/8)%2?6:0),y,11,1,'#3a2656')}
+  // window with the Nine Lives city + moon
+  panel(x,196,26,120,78,'#0c0618','#4b3470');const wg=x.createLinearGradient(0,27,0,103);wg.addColorStop(0,'#1a0a3a');wg.addColorStop(1,'#4a1a5a');x.fillStyle=wg;x.fillRect(198,28,116,74);
+  pxEll(x,286,48,9,9,'#f6eedd');pxEll(x,283,46,2,2,'#e4d8c0');pxEll(x,289,51,1.5,1.5,'#e4d8c0');
+  for(let i=0;i<9;i++){const bh=18+((i*37)%28),bx=198+i*13;rect(x,bx,102-bh,12,bh,'#1a1030');for(let wy=104-bh;wy<100;wy+=5)for(let wx=bx+2;wx<bx+11;wx+=4)if(hsh(wx,wy,3)<.4)rect(x,wx,wy,2,2,hsh(wx,wy,5)<.3?'#ff5fd1':'#ffd9a0')}
+  rect(x,255,28,2,74,'#4b3470');rect(x,198,64,116,2,'#4b3470');
+  // fridge (left)
+  box(x,22,70,64,144,'#0b0614');box(x,23,71,62,142,'#6a7090');rect(x,24,72,60,1,'#9aa2c0');rect(x,24,73,2,138,'#7a82a4');rect(x,24,120,60,2,'#3a3a5a');rect(x,78,82,3,26,'#a8b0cc');rect(x,78,128,3,40,'#a8b0cc');rect(x,23,200,62,13,'#4a4a6a');
+  for(const [mx,my,mc] of [[34,86,'#ff5fd1'],[46,94,'#4fe0ff'],[38,140,'#ffd23a'],[58,150,'#9cff57']])rect(x,mx,my,6,5,mc);
+  // counter + cupboards (right)
+  box(x,346,150,134,64,'#0b0614');rect(x,347,151,133,62,'#3a2440');rect(x,340,144,140,7,'#6a4a5a');rect(x,340,144,140,1,'#9a7a8a');
+  for(let i=0;i<3;i++){box(x,352+i*42,158,38,50,'#2a1830');rect(x,368+i*42,180,6,2,'#ffd23a')}
+  box(x,350,40,126,60,'#0b0614');rect(x,351,41,125,58,'#3a2440');for(let i=0;i<3;i++){box(x,355+i*40,45,36,50,'#2a1830');rect(x,370+i*40,86,6,2,'#ffd23a')}
+  // floor
+  rect(x,0,214,LW,LH-214,'#120a20');rect(x,0,214,LW,3,'#2a1f40');for(let i=0;i<LW;i+=24)for(let y=217;y<LH;y+=12)rect(x,i+((y/12)%2?12:0),y,1,12,'#1a1030');
+  bgCache.kitchen=c;return c}
+function fairyLights(c,y0,amp,n,t){for(let i=0;i<n;i++){const u=i/(n-1),x=10+u*(LW-20),y=y0+Math.sin(u*Math.PI)*amp*.0+Math.abs(Math.sin(u*Math.PI*3))*amp;const blue=i%2===0;const tw=.55+.45*Math.sin(t*2.2+i*1.7);
+  if(i<n-1){const u2=(i+1)/(n-1),x2=10+u2*(LW-20),y2=y0+Math.abs(Math.sin(u2*Math.PI*3))*amp;for(let k=0;k<8;k++)rect(c,lerp(x,x2,k/8),lerp(y,y2,k/8)-Math.sin(k/8*Math.PI)*-1.5,1,1,'#2a1a20')}
+  const col=blue?'#4f8cff':'#ffe9b0';glow(c,x,y+2,9,col,.32*tw);rect(c,x-1,y+1,2,3,col);rect(c,x-1,y+1,1,1,'#fff')}}
+function crt(c){c.save();c.fillStyle='rgba(0,0,0,.1)';for(let y=0;y<LH;y+=1)c.fillRect(0,y+.66,LW,.34);const g=c.createRadialGradient(LW/2,LH/2,LH*.35,LW/2,LH/2,LH*.85);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.4)');c.fillStyle=g;c.fillRect(0,0,LW,LH);c.restore()}
+const motes=[...Array(26)].map((_,i)=>({x:hsh(i,1,7),y:hsh(i,2,7),s:.3+hsh(i,3,7)*.7}));
+
+// ---- TITLE SCENE ----
+function drawTitle(c,vn,t){
+  c.drawImage(stageBg(),0,0);
+  const tsc=VARS[vn].titleSc||2,s0=front(vn,{F:0,crown:true});const cx=Math.round(338-Math.max(0,s0.img.width*tsc/2-80)*.6),fy=206;
+  // spotlight cone + pool
+  c.save();c.globalCompositeOperation='lighter';const sg=c.createLinearGradient(0,0,0,fy);sg.addColorStop(0,'rgba(255,236,190,.02)');sg.addColorStop(1,'rgba(255,236,190,.16)');c.fillStyle=sg;
+  c.beginPath();c.moveTo(cx-14,0);c.lineTo(cx+14,0);c.lineTo(cx+96,fy+8);c.lineTo(cx-96,fy+8);c.closePath();c.fill();c.restore();
+  for(const m of motes){const mx=cx-70+m.x*140+Math.sin(t*.4+m.y*9)*6,my=mod(m.y*fy-t*6*m.s,fy);const inCone=Math.abs(mx-cx)<14+my/fy*82;if(inCone)rect(c,mx,my,1,1,`rgba(255,240,200,${.25+.3*m.s})`)}
+  glow(c,cx,fy-40,110,'#ffd9a0',.16);
+  fairyLights(c,24,10,15,t);
+  // podium (velvet drum, Nine Lives shrine cushion colours)
+  const pw=Math.max(56,Math.round(s0.img.width*tsc*.56));c.save();c.globalAlpha=.5;pxEll(c,cx,fy+30,pw+16,7,'#05030a');c.restore();
+  box(c,cx-pw-1,fy-1,pw*2+2,30,'#3a2208');box(c,cx-pw,fy,pw*2,28,'#b8201a');rect(c,cx-pw+1,fy+1,pw*2-2,1,'#e8503a');for(let i=0;i<pw*2;i+=9)rect(c,cx-pw+i+4,fy+3,1,24,'#9a1812');
+  rect(c,cx-pw,fy+24,pw*2,4,'#7a1010');rect(c,cx-pw,fy+3,pw*2,2,'#ffd23a');rect(c,cx-pw,fy+21,pw*2,2,'#ffd23a');for(let i=0;i<pw*2;i+=4)rect(c,cx-pw+i,fy+23,2,3,'#c98a1e');
+  panel(c,cx-26,fy+7,52,13,'#2a0a10','#ffd23a');txt(c,'RANNI',cx,fy+10,'#ffd23a',{al:'center'});
+  // Ranni: idle + the inflate preview every few seconds (MAKE HER FAT)
+  const st=idleState(t,1.3);const ph=t%10;let F=0;if(ph>6.2&&ph<8.6){const q=ph<6.8?(ph-6.2)/.6:ph<8?1:1-(ph-8)/.6;F=Math.round(clamp(q,0,1)*4)/4*1}
+  const s=front(vn,{F:F>0?Math.round(F*2)/2:0,br:F>0?0:st.br,blink:F>0?0:st.blink,tail:st.tail,crown:true,mood:F>=1?'smug':'deadpan'});
+  glow(c,cx,fy-s.ay*tsc*.5,s.img.width*tsc*.55,'#ffd23a',.07+.05*Math.sin(t*2));
+  drawS(c,s,cx,fy,tsc);
+  // logo (Nine Lives title treatment)
+  const lx=128,ly=46;glow(c,lx,ly+30,140,'#ff5fd1',.12);
+  for(const [w,yy] of [['FATTY',ly],['RANNI',ly+46]]){txt(c,w,lx+2,yy+2,'#2a0a3a',{al:'center',sc:6,sh:false});txt(c,w,lx,yy,'#ff5fd1',{al:'center',sc:6,ol:'#0b0614'});
+    const sw=mod(t*90,700)-110;c.save();c.beginPath();c.rect(sw,yy-4,26,50);c.clip();txt(c,w,lx,yy,'#ffe4f6',{al:'center',sc:6,sh:false});c.restore()}
+  txt(c,'THIS IS RANNI.',lx,ly+98,'#ffd9f4',{al:'center'});txt(c,'YOUR GOAL: MAKE HER FAT.',lx,ly+110,'#ffd23a',{al:'center'});
+  btn(c,lx-62,ly+126,124,28,'PLAY ▸',{sc:2,c:'#ff5fd1',pulse:1});
+  for(const [i,l] of ['MUSIC','SFX','CRT'].entries())btn(c,6+i*44,LH-22,40,16,l,{c:'#4fe0ff'});
+  txt(c,'BEST 0.0 KG',LW-6,LH-12,'#b8a8d8',{al:'right'});
+  // thought bubble
+  const bp=t%6;if(bp>.6&&bp<3.8&&F===0){const a=Math.min(1,(bp-.6)*5,(3.8-bp)*5);const hx=cx-s.ax*tsc+s.hx*tsc,hy=fy-s.ay*tsc+s.hy*tsc;const bx=Math.max(266,Math.min(hx-s.img.width*tsc*.3-40,LW-60));bubble(c,'I NEED TO EAT.',bx,hy-(bx>hx-s.img.width*tsc*.3-40?22:6),hx-s.img.width*tsc*.18,hy,a)}
+
+  crt(c);
+}
+
+// ---- GAMEPLAY SCENE ----
+function drawPlay(c,vn,t){
+  c.drawImage(kitchenBg(),0,0);fairyLights(c,6,8,15,t+3);
+  // fridge light spill
+  glow(c,54,140,60,'#9fd8ff',.08);
+  // HUD (Nine Lives top bar)
+  rect(c,0,0,LW,20,'rgba(10,6,20,.85)');rect(c,0,20,LW,1,'#4b3470');
+  const days=['M','T','W','T','F','S','S'];days.forEach((d,i)=>{box(c,6+i*13,5,11,11,i===0?'#ff5fd1':'#2a1f40');txt(c,d,9+i*13,7,i===0?'#fff':'#8a7aa8',{sh:false})});
+  txt(c,'WEIGH-IN',104,7,'#b8a8d8');rect(c,160,7,180,7,'#2a1f40');rect(c,160,7,180*.42,7,'#ffd23a');rect(c,160+180*.7,5,2,11,'#ff5fd1');txt(c,'4.8 KG',346,7,'#ffd23a');txt(c,'GOAL 5.5',LW-6,7,'#ff9fd8',{al:'right'});
+  // food on the floor
+  const fy=214;const bob=Math.round(Math.sin(t*3)*1.5);
+  drawProp(c,'fish',300,fy-4+bob);glow(c,300,fy-10,18,'#ffd23a',.18+.1*Math.sin(t*4));
+  drawProp(c,'burger',356,fy-2+bob);drawProp(c,'broc',426,fy-2);drawProp(c,'bowl',150,fy);
+  // Ranni (gameplay pose, start size), walks a little then stops, deadpan
+  const st=idleState(t,.4);const s=side(vn,{F:0,br:st.br,blink:st.blink,tail:st.tail});
+  const rx=232;shadowBlob(c,rx,fy+1,s.img.width*.8);drawS(c,s,rx,fy);
+  const bp=t%6.5;if(bp<3.4){const a=Math.min(1,bp*5,(3.4-bp)*5);const hx=rx-s.ax*SC+s.hx*SC,hy=fy-s.ay*SC+s.hy*SC;bubble(c,'I NEED TO EAT.',hx+26,hy-28,hx+6,hy-12,a)}
+  // Nine Lives cat for scale, sitting by the fridge
+  if(!NLS.sit)NLS.sit=nlSprite('sit');drawS(c,NLS.sit,108,fy);txt(c,'NINE LIVES CAT',108,fy+8,'#6a5a88',{al:'center',sh:false});txt(c,'(SAME SCALE)',108,fy+17,'#6a5a88',{al:'center',sh:false});
+  crt(c);
+}
+
+// ---- MODEL SHEET (all sprites at true game scale, x2) ----
+function sheetLayout(vn){
+  const V=VARS[vn],secs=[];
+  const idle=[['BREATHE IN',{br:0}],['BREATHE OUT',{br:1}],['SLOW BLINK',{blink:1,br:.5}],['TAIL FLICK',{tail:1,br:.5}]];
+  secs.push({title:'IDLE FRAMES · BREATHE · BLINK · TAIL',items:idle.map(([l,o])=>({label:l,s:()=>front(vn,Object.assign({F:0,crown:true},o))}))});
+  const moods=[['DEADPAN','"I NEED TO EAT."','deadpan'],['GRUMPY','"THAT WAS A SALAD."','grumpy'],['SMUG','"LOAD-BEARING."','smug'],['ECSTATIC','"FOOD. NOW."','ecstatic']];
+  secs.push({title:'MOODS',items:moods.map(([l,q,m])=>({label:l,quote:q,crop:true,s:()=>front(vn,{F:0,mood:m,crown:false,br:.5})}))});
+  secs.push({title:'SIZES · FRONT',items:[['START FAT',0],['VERY FAT',1],['ABSOLUTE UNIT',2]].map(([l,F])=>({label:l,s:()=>front(vn,{F,crown:true})}))});
+  secs.push({title:'SIZES · GAMEPLAY (SIDE)',ref:'idle',items:[['START FAT',0],['VERY FAT',1],['ABSOLUTE UNIT',2]].map(([l,F])=>({label:l,s:()=>side(vn,{F})}))});
+  if(V.flop)secs.push({title:'SIGNATURE MOVE · THE FLOP (FROM THE VIDEO)',items:[['AFTER A MEAL',0],['ABSOLUTE UNIT',2]].map(([l,F])=>({label:l,anim:'flop',s:()=>flop(vn,{F,blink:1})}))});
+  // pack
+  const ss=V.sheetSc||SC;let y=4;const out=[];
+  for(const sec of secs){y+=4;const head={t:sec.title,y};y+=14;let row=[],rx=8,rowH=0;const rows=[];
+    const items=sec.items.map(it=>{let s=it.s();if(it.crop){const hb=s.hb+2,x0=Math.max(0,s.hx-s.hw),x1=Math.min(s.img.width,s.hx+s.hw+1);const o=mkC(x1-x0,hb);o.getContext('2d').drawImage(s.img,-x0,0);s=Object.assign({},s,{img:o,ay:hb,ax:s.ax-x0})}return Object.assign({},it,{sp:s})});
+    if(sec.ref){if(!NLS[sec.ref])NLS[sec.ref]=nlSprite(sec.ref);items.unshift({label:'NINE LIVES',sp:NLS[sec.ref],nl:true})}
+    for(const it of items){const isc=it.nl?ss:ss;const w=Math.max(it.sp.img.width*isc,tw(it.label)+2,it.quote?tw(it.quote)+2:0)+4;if(rx+w>LW-6&&row.length){rows.push([row,rowH]);row=[];rx=8;rowH=0}row.push([it,rx,w]);rx+=w;rowH=Math.max(rowH,it.sp.img.height*isc)}
+    if(row.length)rows.push([row,rowH]);
+    for(const [r,h] of rows){const used=r.reduce((a,[,,w])=>a+w,0),off=Math.floor((LW-used)/2)-8;const base=y+h;for(const [it,x,w] of r)out.push({it,x:x+w/2+off,base});y=base+(r.some(([it])=>it.quote)?26:16)}
+    out.push({head});}
+  return {h:y+6,out,ss};
+}
+function drawSheet(c,vn,t,L){
+  const g=c.createLinearGradient(0,0,0,L.h);g.addColorStop(0,'#1a1030');g.addColorStop(1,'#120a20');c.fillStyle=g;c.fillRect(0,0,LW,L.h);
+  for(const o of L.out){if(o.head){rect(c,8,o.head.y+10,LW-16,1,'#2e2248');txt(c,o.head.t,8,o.head.y,'#ffd23a');continue}
+    const {it,x,base}=o;let s=it.sp;
+    if(it.anim==='flop'){const st=idleState(t,2);s=flop(vn,{F:it.label==='ABSOLUTE UNIT'?2:0,br:st.br,blink:1,tail:st.tail})}
+    const ss=L.ss;rect(c,x-s.img.width*ss/2-4,base,s.img.width*ss+8,1,'#3a2c58');
+    drawS(c,s,x-s.img.width*ss/2+s.ax*ss,base,ss);
+    txt(c,it.label,x,base+5,it.nl?'#6a5a88':'#d8c8f0',{al:'center',sh:false});if(it.quote)txt(c,it.quote,x,base+15,'#ff9fd8',{al:'center',sh:false})}
+}
+
+// ---- wiring ----
+const CANV=[];
+function mkCanvas(parent,lw,lh,draw,opt={}){const cv=document.createElement('canvas');cv.className='px';parent.appendChild(cv);const o={cv,lw,lh,draw,vis:true,ctx:cv.getContext('2d'),scale:opt.scale};CANV.push(o);sizeCanvas(o);return o}
+function sizeCanvas(o){const dpr=window.devicePixelRatio||1;const av=o.cv.parentElement.clientWidth||960,want=o.scale?o.lw*o.scale:960,cssW=av>=want?want:av;const S=Math.max(1,Math.min(4,Math.ceil(cssW/o.lw*dpr)));
+  o.S=S;o.cv.width=o.lw*S;o.cv.height=o.lh*S;o.cv.style.width=cssW+'px';o.cv.style.height=Math.round(cssW*o.lh/o.lw)+'px';o.ctx.imageSmoothingEnabled=false}
+function paint(o,t){const c=o.ctx;c.setTransform(o.S,0,0,o.S,0,0);c.imageSmoothingEnabled=false;o.draw(c,t)}
+let last=0;
+function loop(ms){const dt=Math.min(.05,(ms-last)/1000||0);last=ms;if(FROZEN===null)T+=dt;for(const o of CANV)if(o.vis||FROZEN!==null)paint(o,FROZEN!==null?FROZEN:T);requestAnimationFrame(loop)}
+function observe(){if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{for(const e of es){const o=CANV.find(o=>o.cv===e.target);if(o)o.vis=e.isIntersecting}});CANV.forEach(o=>io.observe(o.cv))}
+  addEventListener('resize',()=>{CANV.forEach(sizeCanvas);CANV.forEach(o=>paint(o,T))})}
+// ================= SUPERFAT =================
+// Stripes as hoops round the upright mass, seen from a little above: U-curves on the flanks, arcs over the top.
+// Stripe width stays the same in pixels, so a bigger Ranni simply carries more stripes.
+function patLat(cx,cy,rx,ry,k,seed,o={}){const tl=o.tilt||.4,P=(o.period||3.8)*k,ct=Math.cos(tl),stl=Math.sin(tl),lo=k<1.2;
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),s=Math.asin(Yu)*ry,az=Math.atan2(nx,z+.0001),aa=Math.abs(az);
+    if(Yu>.975)return 3;
+    const ph=(s+.22*P*Math.sin(az*5+s*.07)+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph);
+    const wd=aa>1.05?.44:aa>.6?.38:.3;
+    const seg=Math.floor(az*3.2+hsh(n,7,seed)*3),wv=wd*(.75+.5*hsh(n,seg,seed+5));
+    if(f<wv){if(aa<.5&&hsh(n,Math.floor(az*5),seed)<.55)return 0;if(hsh(n,seg,seed+3)<.16)return 0;return 1}return 0}}
+
+// Alternative: bands that run from the spine (top/back) down round the mass, like the barrel in the couch photo
+function patLon(cx,cy,rx,ry,k,seed,o={}){const P=(o.period||4)*k,tl=.35,stl=Math.sin(tl),ct=Math.cos(tl);
+  return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;
+    const Yu=clamp((-ny+z*stl)/ct,-1,1),rr=Math.sqrt(Math.max(.0001,1-Yu*Yu)),az=Math.atan2(nx,z+.0001);
+    // distance along the equator-ish direction, measured on the surface so bands keep their width
+    const u=az*rx*rr,lat=Math.asin(Yu);const wob=.3*P*Math.sin(lat*7+az*2.3+hsh(Math.floor(az*9),1,seed)*3);
+    const ph=(u+wob+4000*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph),aa=Math.abs(az);
+    const wd=(Yu>.5?.46:Yu>0?.4:.32)*(aa<.6?.8:1)*(Yu>.78?Math.max(0,(1-Yu)/.22):1);
+    if(f<wd){if(aa<.5&&Yu<.3&&hsh(n,Math.floor(lat*6),seed)<.6)return 0;if(hsh(n,Math.floor(lat*5+2),seed+7)<.1)return 0;return 1}return 0}}
+const SUPER={
+  // units (scaled by k); y is up from the ground (negative). dome = the mass, spread = floor bulge.
+  MEGA:{per:4.6,dome:[0,-24,36,24],spread:[0,-5,39,5.6],haunch:[30,-7.6,8.6,7.6],hfoot:[37,-1.2,2.6,1.3],belly:[0,-13.6,19.5,12.2],fpaw:[5,-1.1,2.1,1.2],sink:6.5,
+    rolls:[[-20,-13,15,8],[20,-13,15,8],[-26,-25,11,7],[26,-25,11,7]],tail:31},
+  COLOSSAL:{per:5.6,dome:[0,-37,57,37],spread:[0,-6,61,7.2],haunch:[48,-10,12,10],hfoot:[58,-1.2,2.6,1.3],belly:[0,-20.4,29,19],fpaw:[5.2,-1.1,2.1,1.2],sink:12,
+    rolls:[[-32,-20,23,12],[32,-20,23,12],[-40,-37,17,10],[40,-37,17,10],[-44,-52,11,7],[44,-52,11,7]],tail:50},
+  PLANETARY:{per:7.4,dome:[0,-93,96,91],spread:[0,-5,46,5.6],haunch:null,hfoot:[31,-1.2,2.6,1.3],belly:[0,-44,46,40],fpaw:[5.2,-1.1,2.1,1.2],sink:22,
+    rolls:[[-52,-45,40,22],[52,-45,40,22],[-66,-80,28,16],[66,-80,28,16],[-60,-112,22,13],[60,-112,22,13]],tail:36},
+};
+
+function headDims(V){const S=V.front,G=V.frontGrow||FRONT.grow;return dims(S,G,2)}
+function drawHead(g,V,hx,hy,D,mood,st,k){
+  const S=V.front,ea=S.ear,eMood=mood==='grumpy'?1:mood==='ecstatic'?-1:0;
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*4*k,hy-6*k,3*k,4*k],ring:true,line:true});let tx=ea[4],ty=ea[5];if(eMood===1){tx=ea[4]-2.8;ty=ea[5]+3.4}
+    const tiltY=(st.tilt||0)*sd*.7;
+    g.tri(hx+sd*ea[0]*k,hy+(ea[1]+tiltY)*k,hx+sd*ea[2]*k,hy+(ea[3]+tiltY)*k,hx+sd*tx*k,hy+(ty+tiltY*1.6)*k,M.FUR,p);
+    const ix=lerp(ea[0],ea[2],.42),iy=lerp(ea[1],ea[3],.42);g.tri(hx+sd*lerp(ix,tx,.15)*k,hy+(lerp(iy,ty,.15)+tiltY)*k,hx+sd*lerp(ea[2],tx,.28)*k,hy+(lerp(ea[3],ty,.28)+tiltY)*k,hx+sd*lerp(ix,tx,.78)*k,hy+(lerp(iy,ty,.78)+tiltY*1.4)*k,M.IEAR,p)}
+  const pH=g.part({form:[hx,hy+D.cheek[1]*k*.5,(D.cheek[0]+D.cheek[2])*k,(D.head[3]+D.cheek[1]*.6)*k],line:true,ring:true});
+  g.ell(hx,hy,D.head[2]*k,D.head[3]*k,M.FUR,pH);for(const sd of [-1,1])g.ell(hx+sd*D.cheek[0]*k,hy+D.cheek[1]*k,D.cheek[2]*k,D.cheek[3]*k,M.FUR,pH);
+  stampFace(g,V.face||FACE1,Math.floor(hx),Math.floor(hy),st.blink?'blink':mood,pH);
+  if(st.crown!==false)putCrown(g,V,hx,hy,pH);
+  return pH;
+}
+
+// ---------- SUPERFAT front (sitting) ----------
+function buildSuper(V,name,st={}){
+  const k=V.k,P=SUPER[name],D=headDims(V),br=st.br||0,mood=st.mood||'deadpan';
+  const dome=[P.dome[0],P.dome[1]-.25*br,P.dome[2]+.6*br,P.dome[3]+.4*br];
+  const halfW=Math.max(P.spread[2],P.haunch?P.haunch[0]+P.haunch[2]:0,P.hfoot[0]+P.hfoot[2],dome[2],P.tail+7)+4;
+  const top=-(dome[1]-dome[3])+8;
+  const gw=(Math.ceil(halfW*2*k)+10)|1,gh=Math.ceil(top*k)+8;
+  const g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY;
+  const X=u=>cx+u*k,Y=v=>GY+v*k,E=a=>[X(a[0]),Y(a[1]),a[2]*k,a[3]*k];
+  const rollsPx=P.rolls.map(r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k]);
+  const df=E(dome);const pD=g.part({form:df,bands:true,ground:GY,rolls:rollsPx,pat:(window.__STRIPES==='lat'?patLat:patLon)(df[0],df[1],df[2],df[3],k,13,{period:P.per})});
+  g.ell(...df,M.FUR,pD,{maxY});g.ell(...E(P.spread),M.FUR,pD,{maxY});
+  // tiny tail out the right side
+  {const tf=st.tail||0,tb=P.tail,tp=[[X(tb-1),Y(-2.6)],[X(tb+2.2),Y(-1.5)],[X(tb+4),Y(-1.9)],[X(tb+4.9),Y(-3.7)],[X(tb+4.8+tf*.7),Y(-5.9)],[X(tb+3.6+tf*1.6),Y(-7.2)]];
+    if(k<1.2){tp[4][1]-=.6;tp[5][1]-=1.1}const pT=g.part({ring:true,line:true,pat:patTailF(15,k)});g.tube(tp,(k<1.2?1.15:1.4)*k,(k<1.2?.95:1.1)*k,M.FUR,pT,{maxY})}
+  if(P.haunch)for(const sd of [-1,1]){const h=[X(sd*P.haunch[0]),Y(P.haunch[1]),P.haunch[2]*k,P.haunch[3]*k];const p=g.part({form:h,bands:true,ground:GY,line:true,pat:patHaunch(h[0],h[1],h[2],h[3],k,sd,20+sd)});g.ell(...h,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*P.hfoot[0]),Y(P.hfoot[1]),P.hfoot[2]*k,P.hfoot[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*P.fpaw[0]),Y(P.fpaw[1]),P.fpaw[2]*k,P.fpaw[3]*k];const p=g.part({form:f,ground:GY,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+  const bf=E([P.belly[0],P.belly[1]-.15*br,P.belly[2]+.5*br,P.belly[3]+.35*br]);
+  const sp=P.per*k*.9;
+  const pBe=g.part({form:bf,bands:true,ground:GY,rolls:[[bf[0],bf[1]+bf[3]*.3,bf[2]*.82,bf[3]*.55]],pat2:(px,py)=>{const cxs=Math.floor(px/sp),cys=Math.floor(py/(sp*.8));const ox=(cxs+.5+(hsh(cxs,cys,9)-.5)*.5)*sp,oy=(cys+.5)*sp*.8;
+      return hsh(cxs,cys,11)<.2&&((px-ox)**2+(py-oy)**2)<(sp*.3)**2?1:0}});
+  for(let y=Math.floor(bf[1]-bf[3]-2);y<GY;y++)for(let x=Math.floor(bf[0]-bf[2]-2);x<=bf[0]+bf[2]+2;x++){const ux=(x+.5-bf[0])/bf[2],uy=(y+.5-bf[1])/bf[3];const d=Math.sqrt(ux*ux+uy*uy)+(hsh(x>>1,y,17)-.5)*.09+(hsh(x,y>>1,19)-.5)*.05;if(d<1&&g.get(x,y))g.set(x,y,M.BUFF,pBe)}
+  // head sinks into the top of the mass; same size at every weight
+  const hyU=dome[1]-dome[3]+P.sink,hx=cx,hy=Math.floor(Y(hyU))+.5;
+  const bibOff=D.bib[1]-D.head[1];const bb=[X(0),Y(hyU+bibOff),D.bib[2]*1.15*k,D.bib[3]*1.3*k];const pB=g.part({form:bb,noline:true});g.ell(...bb,M.WHITE,pB);
+  drawHead(g,V,hx,hy,D,mood,st,k);
+  return {img:render(g,V.st),ax:Math.floor(cx),ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)};
+}
+
+// ---------- LOUNGE (the couch photo: reclining, chest up, front legs draped forward, paws crossed, big round haunch) ----------
+const LOUNGE={START:1,MEGA:2.3,COLOSSAL:3.6,PLANETARY:5.6};
+function buildLounge(V,name,st={}){
+  const k=V.k,a=LOUNGE[name]||1,D=headDims(V),br=st.br||0,mood=st.mood||'side';
+  const bar=[0,-7.6*Math.pow(a,.92),14*a,7.6*Math.pow(a,.92)];bar[2]+=.4*br;bar[3]+=.3*br;
+  const hau=[-bar[2]*.52,bar[1]*1.12,bar[3]*.92,bar[3]*.9];
+  const che=[bar[2]*.68,bar[1]*1.16,6.6*Math.pow(a,.72),7.4*Math.pow(a,.8)];
+  const front=che[0]+che[2]+16,back=-(hau[0]-hau[2])+12,top=-(che[1]-che[3])+24;
+  const gw=Math.ceil((front+back)*k)+8,gh=Math.ceil(Math.max(top,-(bar[1]-bar[3])+6)*k)+8;
+  const g=Grid(gw,gh),ox=Math.ceil(back*k)+3,GY=gh-2,maxY=GY;
+  const X=u=>ox+u*k,Y=v=>GY+v*k,E=r=>[X(r[0]),Y(r[1]),r[2]*k,r[3]*k];
+  // tail tucked along the cushion
+  {const tf=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTailF(14,k)});g.tube([[X(hau[0]-hau[2]*.6),Y(-3)],[X(hau[0]-hau[2]*.7-4),Y(-1.3)],[X(hau[0]-hau[2]*.7-8),Y(-1.2)],[X(hau[0]-hau[2]*.7-10.5+tf*.6),Y(-2.4-tf*1)]],1.25*k,1.05*k,M.FUR,pT,{maxY})}
+  // far front leg (stretched forward)
+  const legY=-2.2,lx0=che[0]+che[2]*.2;
+  const pLf=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(lx0-1),Y(legY-1.6)],[X(lx0+12.5),Y(legY-.4)]],1.5*k,1.4*k,M.FUR,pLf,{maxY});g.ell(X(lx0+13.2),Y(legY-.3),2.1*k,1.35*k,M.PAW,pLf,{maxY});
+  // barrel
+  const bf=E(bar);const pBa=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a),7),rolls:a>1.5?[[bf[0]+bf[2]*.15,bf[1]+bf[3]*.1,bf[2]*.7,bf[3]*.6],[bf[0]-bf[2]*.1,bf[1]+bf[3]*.45,bf[2]*.75,bf[3]*.4]]:null});
+  g.ell(...bf,M.FUR,pBa,{maxY});
+  for(let y=Math.floor(Y(bar[1]+bar[3]*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pBa&&x>X(hau[0])&&x<X(che[0]))g.m[i]=M.BUFF}
+  const hf=E(hau);const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a),5)});g.ell(...hf,M.FUR,pHa,{maxY});
+  g.ell(X(hau[0]-hau[2]*.35),Y(-1.2),2.4*k,1.3*k,M.PAW,g.part({ring:true,line:true}),{maxY});
+  const cf=E(che);const pCh=g.part({form:cf,bands:true,ground:GY,line:true,pat:patSide(cf[0],cf[1],cf[2],cf[3],k*Math.sqrt(a),31)});g.ell(...cf,M.FUR,pCh,{maxY});
+  // near front leg crosses over the far one; paws crossed at the front
+  const pLn=g.part({ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(lx0-2),Y(legY-.6)],[X(lx0+10.5),Y(legY-1.7)]],1.55*k,1.45*k,M.FUR,pLn,{maxY});
+  const pPn=g.part({ring:true,line:true});g.ell(X(lx0+11.4),Y(legY-1.7),2.2*k,1.4*k,M.PAW,pPn,{maxY});
+  // head on top of the chest, turned to us, a slight tilt
+  const hyU=che[1]-che[3]*(a>1.5?.62:.78)-D.head[3]*.35,hxU=che[0]+che[2]*(a>1.5?.1:.25);
+  const hx=Math.floor(X(hxU))+.5,hy=Math.floor(Y(hyU))+.5;
+  const bibOff=D.bib[1]-D.head[1];const bb=[X(hxU),Y(hyU+bibOff),D.bib[2]*1.1*k,D.bib[3]*1.2*k];const pB=g.part({noline:true});g.ell(...bb,M.WHITE,pB);
+  drawHead(g,V,hx,hy,D,mood,Object.assign({tilt:1},st),k);
+  return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)};
+}
+
+// ---------- giant FLOP (asleep on her side) ----------
+function buildBigFlop(V,a,st={}){
+  const k=V.k,br=st.br||0,S=V.side;const L=13*a,Hb=5.6*Math.pow(a,.95);
+  const gw=Math.ceil((2*L+26)*k)+8,gh=Math.ceil((Hb*2+12)*k)+8;
+  const g=Grid(gw,gh),ox=Math.ceil((L+13)*k)+3,GY=gh-2,maxY=GY;const X=u=>ox+u*k,Y=v=>GY+v*k;
+  const tw=st.tail||0;const pT=g.part({ring:true,line:true,pat:patTail(11,k)});g.tube([[X(-L+2),Y(-3)],[X(-L-3),Y(-1.5)],[X(-L-7),Y(-1.3)],[X(-L-10),Y(-1.7-tw*1.2)]],1.3*k,1.05*k,M.FUR,pT,{maxY});
+  const legs=[[[-L*.72,-3],[-L*.72-6,-1.5]],[[L*.62,-2.8],[L*.62+5.5,-1.4]]];
+  for(const [p0,p1] of legs){const p=g.part({far:true,ring:true,line:true,pat:patRings(0,GY+9,k)});g.tube([[X(p0[0]+1.5),Y(p0[1]-1)],[X(p1[0]+1.6),Y(p1[1]-1.2)]],1.55*k,1.45*k,M.FUR,p,{maxY});g.ell(X(p1[0]+1.6+(p1[0]<0?-.8:.8)),Y(p1[1]-1.2),1.9*k,1.3*k,M.PAW,p,{maxY})}
+  const bf=[X(0),Y(-Hb+.2-.25*br),(L+.4*br)*k,(Hb+.35*br)*k];
+  const pB=g.part({form:bf,bands:true,ground:GY,pat:patSide(bf[0],bf[1],bf[2],bf[3],k*Math.sqrt(a)*.8,9),rolls:[[bf[0],bf[1]+bf[3]*.15,bf[2]*.8,bf[3]*.55],[bf[0]+bf[2]*.1,bf[1]+bf[3]*.5,bf[2]*.85,bf[3]*.35]]});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(1),Y(-3),(L+2)*k,3.2*k,M.FUR,pB,{maxY});
+  for(let y=Math.floor(Y(-Hb*.62));y<GY;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(g.m[i]===M.FUR&&g.p[i]===pB&&x>X(-L*.75)&&x<X(L*.75))g.m[i]=M.BUFF}
+  const hf=[X(-L*.6),Y(-Hb*1.02),Hb*.85*k,Hb*.8*k];const pHa=g.part({form:hf,bands:true,ground:GY,line:true,pat:patSide(hf[0],hf[1],hf[2],hf[3],k*Math.sqrt(a)*.8,4)});g.ell(...hf,M.FUR,pHa,{maxY});
+  for(const [p0,p1] of legs){const p=g.part({ring:true,line:true,pat:patRings(0,GY+9,k,1)});g.tube([[X(p0[0]),Y(p0[1]-.2)],[X(p1[0]),Y(p1[1])]],1.6*k,1.5*k,M.FUR,p,{maxY});
+    const pp=g.part({ring:true,line:true});g.ell(X(p1[0]+(p1[0]<0?-.9:.9)),Y(-1.3),2.1*k,1.3*k,M.PAW,pp,{maxY})}
+  // head resting on the floor at the front, fast asleep
+  const hx=Math.floor(X(L+1.2))+.5,hy=Math.floor(Y(-4.4))+.5;
+  for(const [i,e] of S.ears.entries()){const pp=g.part({far:i===0,ring:true});g.tri(hx+(e[0]+.6)*k,hy+e[1]*k,hx+(e[2]+.6)*k,hy+e[3]*k,hx+(e[4]+1.6)*k,hy+(e[5]+.6)*k,M.FUR,pp)}
+  const pH=g.part({form:[hx,hy,5*k,4.4*k],line:true,ring:true,ground:GY});g.ell(hx,hy,5*k,4.4*k,M.FUR,pH,{maxY});g.ell(hx+.8*k,hy+1.6*k,4.4*k,3*k,M.FUR,pH,{maxY});
+  const SF=V.sideFace||SIDE1;g.tpl(SF.base,Math.floor(hx),Math.floor(hy),SF.ox||6,SF.oy||5,{part:pH});g.tpl(SF.eyes.closed,Math.floor(hx),Math.floor(hy)+SF.eo,SF.ox||6,0,{part:pH});
+  return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)};
+}
+// ================= SUPERFAT PAGE =================
+const SV='V2';  // the owner's pick: V2 CHUNK
+Object.assign(PPAL,{C:'#d8283a',c:'#9a1626',v:'#9fd8ff',y:'#ffe14a',q:'#3a3448',p:'#ff9fb4',d:'#ff7ac8'});
+Object.assign(PROPS,{
+  car:["......kkkkkkkkkk.........","....kkCCkvvvkkvvvkk.......","...kCCCkvvvvkkvvvvvk......","kkkkCCCCCCCCCCCCCCCCkkkkk.","kCCCCCCCCCCCCCCCCCCCCCCyk.","kCCCCCCCCCCCCCCCCCCCCCCCk.","kccckkkcccccccccckkkccccck","kcckqqqkcccccccckqqqkcckk.",".kkkqwqkkkkkkkkkkqwqkkk...","....kqk..........kqk......","....kkk..........kkk......"],
+  donut:["..kkkk..",".kpppdk.","kppkkppk","kbbkkbbk",".kbbbbk.","..kkkk.."],
+  pizza:["kkkkkkkk","kbbbbbbk",".kYRYYk.",".kYYRYk.","..kRYk..","..kYk...","...k...."],
+});
+const SIZES=[['START FAT','START'],['ABSOLUTE UNIT','ABS'],['MEGA','MEGA'],['COLOSSAL','COLOSSAL'],['PLANETARY','PLANETARY']];
+function sf(vn,name,st={}){const V=VARS[vn],b=st.br>=.5?1:0,key=[vn,'SF',name,b,st.blink?1:0,st.tail||0,st.mood||'deadpan'].join('|');
+  return spr(key,()=>name==='START'?buildFront(V,{F:0,br:b,blink:st.blink,tail:st.tail,crown:true,mood:st.mood}):name==='ABS'?buildFront(V,{F:2,br:b,blink:st.blink,tail:st.tail,crown:true,mood:st.mood}):buildSuper(V,name,{br:b,blink:st.blink,tail:st.tail,crown:true,mood:st.mood}))}
+function lg(vn,name,st={}){const b=st.br>=.5?1:0,key=[vn,'LG',name,b,st.blink?1:0,st.tail||0].join('|');return spr(key,()=>buildLounge(VARS[vn],name,{br:b,blink:st.blink,tail:st.tail,crown:true}))}
+function bf(vn,st={}){const b=st.br>=.5?1:0,key=[vn,'BF',b,st.tail||0].join('|');return spr(key,()=>buildBigFlop(VARS[vn],4.4,{br:b,tail:st.tail}))}
+const anim=(t,seed)=>{const s=idleState(t,seed);return {br:s.br,blink:s.blink,tail:s.tail}};
+
+// floor that bows and cracks under her weight
+function cracks(c,x,y,w,n,seed,col='#05030a'){for(let i=0;i<n;i++){let cx=x+(hsh(i,1,seed)-.5)*w*.9,cy=y+1;const dir=hsh(i,2,seed)<.5?-1:1;for(let j=0;j<6+hsh(i,3,seed)*8;j++){rect(c,cx,cy,1,1,col);cx+=dir*(1+Math.round(hsh(i,j,seed)*1.4));cy+=hsh(i,j+9,seed)<.45?1:0}}}
+function bowFloor(c,x,y,w,depth,fill='#120a20',edge='#2a1f40'){for(let i=-w;i<=w;i++){const d=Math.round(depth*(1-(i/w)**2));if(d<=0)continue;rect(c,x+i,y,1,d,'#05030a');rect(c,x+i,y+d,1,1,edge)}}
+
+// ---- lineup at true game scale ----
+function lineupLayout(vn,sc){let x=24;const items=[];const nl=nlSprite('sit');items.push({nl:true,s:nl,x:x+nl.ax*sc,label:'NINE LIVES',sub:'CAT'});x+=nl.img.width*sc+34;
+  for(const [label,name] of SIZES){const s=sf(vn,name,{});items.push({name,label,s,x:x+s.ax*sc});x+=s.img.width*sc+34}
+  const h=Math.max(...items.map(i=>i.s.ay*sc))+70;return {w:x,h,items}}
+const MULT={MEGA:'1.6× WIDER',COLOSSAL:'2.5× WIDER',PLANETARY:'4× WIDER'};
+function drawLineup(c,vn,t,L,sc){const W=L.w,H=L.h,gy=H-38;
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#140a24');g.addColorStop(1,'#24102e');c.fillStyle=g;c.fillRect(0,0,W,H);
+  for(let i=0;i<60;i++){rect(c,hsh(i,1,3)*W,hsh(i,2,3)*(gy-40),1,1,`rgba(255,255,255,${.15+.3*Math.abs(Math.sin(t*.5+i))})`)}
+  rect(c,0,gy,W,H-gy,'#120a20');rect(c,0,gy,W,2,'#2a1f40');for(let i=0;i<W;i+=24)rect(c,i,gy+2,1,H-gy,'#1a1030');
+  for(const it of L.items){const st=anim(t,it.x*.01);const s=it.nl?it.s:sf(vn,it.name,st);const w=s.img.width*sc;
+    if(!it.nl&&it.name!=='START'){const depth={ABS:0,MEGA:2,COLOSSAL:4,PLANETARY:7}[it.name];if(depth){bowFloor(c,it.x-s.ax*sc+w/2,gy+2,w*.42,depth);cracks(c,it.x-s.ax*sc+w/2,gy+1,w*1.1,{MEGA:4,COLOSSAL:7,PLANETARY:12}[it.name],it.name.length)}}
+    c.save();c.globalAlpha=.4;pxEll(c,it.x-s.ax*sc+w/2,gy+1,w*.52,3,'#05030a');c.restore();
+    drawS(c,s,it.x,gy,sc);
+    txt(c,it.label,it.x-s.ax*sc+w/2,gy+12,it.nl?'#6a5a88':'#ffd23a',{al:'center'});if(it.sub||MULT[it.name])txt(c,it.sub||MULT[it.name],it.x-s.ax*sc+w/2,gy+23,it.nl?'#6a5a88':'#ff9fd8',{al:'center',sh:false})}
+  txt(c,'SAME FACE, SAME CROWN, MORE CAT.',12,10,'#b8a8d8')}
+
+// ---- lounge lineup (the couch photo pose), head on the left like the photo ----
+const LSZ=[['START FAT','START'],['MEGA','MEGA'],['COLOSSAL','COLOSSAL'],['PLANETARY','PLANETARY']];
+function loungeLayout(vn,sc){let x=20;const items=[];for(const [label,name] of LSZ){const s=lg(vn,name,{});const w=s.img.width*sc;items.push({label,name,s,x:x+(s.img.width-s.ax)*sc});x+=w+30}
+  return {w:x,h:Math.max(...items.map(i=>i.s.ay*sc))+74,items}}
+function drawLounge(c,vn,t,L,sc){const W=L.w,H=L.h,gy=H-40;
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a2c30');g.addColorStop(1,'#3a3e3c');c.fillStyle=g;c.fillRect(0,0,W,H);
+  // couch back + seat cushion (grey-green weave, as in the photo)
+  for(let y=8;y<gy;y+=3)for(let x=(y/3)%2?0:2;x<W;x+=4)rect(c,x,y,2,1,'rgba(255,255,255,.035)');
+  rect(c,0,gy,W,H-gy,'#5c6662');rect(c,0,gy,W,2,'#7a8480');for(let y=gy+3;y<H;y+=3)for(let x=(y%2)*2;x<W;x+=4)rect(c,x,y,2,1,'#525c58');
+  for(const it of L.items){const st=anim(t,it.x*.013);const s=lg(vn,it.name,st);const w=s.img.width*sc;const left=it.x-(s.img.width-s.ax)*sc;
+    c.save();c.globalAlpha=.35;pxEll(c,left+w/2,gy+1,w*.5,3,'#05030a');c.restore();drawS(c,s,it.x,gy,sc,{flip:true});
+    txt(c,it.label,left+w/2,gy+14,'#ffd23a',{al:'center'});}
+  txt(c,'LOUNGE · THE COUCH PHOTO POSE · HEAVY LIDS, SIDE-EYE, PAWS CROSSED',12,10,'#e8e0f4')}
+
+// ---- scene 1: wedged in the kitchen ----
+function scKitchen(c,vn,t){c.drawImage(kitchenBg(),0,0);fairyLights(c,6,8,15,t+3);glow(c,54,140,60,'#9fd8ff',.06);
+  const s=sf(vn,'COLOSSAL',anim(t,.7)),w=s.img.width*SC,cx=216,fy=214;
+  bowFloor(c,cx,fy+1,w*.45,4);cracks(c,cx,fy+5,w*1.15,9,4,'#4a3a68');
+  // impact marks where she meets the fridge and the counter
+  for(const [x,d] of [[cx-w/2-2,-1],[cx+w/2+2,1]])for(let i=0;i<3;i++)rect(c,x+d*(2+i*2),150+i*14,d*3,1,'#ffe9b0');
+  drawS(c,s,cx-w/2+s.ax*SC,fy+3);
+  const hx=cx-w/2+s.hx*SC,hy=fy+3-s.ay*SC+s.hy*SC;const bp=t%6;if(bp<3.6)bubble(c,"I'M NOT STUCK.",hx+70,hy-22,hx+12,hy-4,Math.min(1,bp*5,(3.6-bp)*5));
+  hudBar(c,'KITCHEN','COLOSSAL',t);crt(c)}
+function hudBar(c,place,size,t){rect(c,0,0,LW,20,'rgba(10,6,20,.85)');rect(c,0,20,LW,1,'#4b3470');const w=txt(c,place,6,7,'#b8a8d8');txt(c,'· '+size,12+w,7,'#ffd23a');txt(c,'WEIGHT',214,7,'#b8a8d8');rect(c,256,7,128,7,'#ffd23a');rect(c,256+128-2,5,2,11,'#ff5fd1');txt(c,'OFF THE SCALE',LW-6,7,'#ff5fd1',{al:'right'})}
+
+// ---- scene 2: the street, a car for scale (camera zoomed out x1/2) ----
+let streetBg=null;
+function mkStreet(){const c=mkC(LW,LH),x=c.getContext('2d');x.imageSmoothingEnabled=false;const g=x.createLinearGradient(0,0,0,220);g.addColorStop(0,'#120824');g.addColorStop(1,'#3a1648');x.fillStyle=g;x.fillRect(0,0,LW,LH);
+  for(let i=0;i<70;i++)rect(x,hsh(i,4,5)*LW,hsh(i,5,5)*150,1,1,`rgba(255,255,255,${.2+.4*hsh(i,6,5)})`);pxEll(x,420,40,12,12,'#f6eedd');pxEll(x,416,37,3,3,'#e4d8c0');
+  for(let i=0;i<24;i++){const bh=30+hsh(i,1,8)*60,bx=i*21;rect(x,bx,190-bh,20,bh,'#1e1236');for(let wy=194-bh;wy<186;wy+=4)for(let wx=bx+2;wx<bx+18;wx+=4)if(hsh(wx,wy,9)<.35)rect(x,wx,wy,1,2,hsh(wx,wy,2)<.3?'#ff5fd1':'#ffd9a0')}
+  const house=(hx,w,h,col,roof)=>{rect(x,hx,218-h,w,h,col);for(let i=0;i<=w/2+2;i++)rect(x,hx-2+i,218-h-i*.6,w+4-i*2,1,roof);rect(x,hx,218-h,w,1,'#000');
+    for(let wy=218-h+6;wy<210;wy+=14)for(let wx=hx+4;wx<hx+w-6;wx+=12){rect(x,wx,wy,7,8,hsh(wx,wy,1)<.6?'#ffd9a0':'#2a2040');rect(x,wx+3,wy,1,8,'#3a2a20')}rect(x,hx+w/2-3,206,7,12,'#3a2030')};
+  house(4,58,62,'#4a2e48','#2a1830');house(66,50,74,'#3a3a5a','#22223a');house(120,62,58,'#4a3040','#2a1828');house(320,56,70,'#3e3058','#241c34');house(380,48,60,'#4a2e48','#2a1830');house(432,52,76,'#3a3a5a','#22223a');
+  rect(x,0,218,LW,8,'#4a4458');rect(x,0,218,LW,1,'#6a6478');rect(x,0,226,LW,LH-226,'#26222e');for(let i=0;i<LW;i+=28)rect(x,i,247,14,2,'#d8c87a');
+  // street lamp
+  rect(x,300,150,2,68,'#2a2838');rect(x,296,148,10,3,'#2a2838');streetBg=c;return c}
+function scStreet(c,vn,t){c.drawImage(streetBg||mkStreet(),0,0);glow(c,301,152,40,'#ffd9a0',.35);
+  const s=sf(vn,'COLOSSAL',anim(t,1.1)),w=s.img.width,cx=226,fy=236;
+  cracks(c,cx,fy-2,w*1.2,8,7,'#0a0810');bowFloor(c,cx,fy-1,w*.4,2,'#26222e','#3a3448');
+  c.save();c.globalAlpha=.35;pxEll(c,cx,fy,w*.55,3,'#05030a');c.restore();drawS(c,s,cx-w/2+s.ax,fy,1);
+  // the car, stopped, headlights on her
+  const carX=346+Math.round(Math.sin(t*20)*.3),carY=fy+1;const car=prop('car');c.save();c.translate(carX+car.width,0);c.scale(-1,1);c.drawImage(car,0,carY-car.height);c.restore();
+  c.save();c.globalCompositeOperation='lighter';c.fillStyle='rgba(255,230,140,.10)';c.beginPath();c.moveTo(carX+1,carY-6);c.lineTo(cx+w*.3,fy-40);c.lineTo(cx+w*.35,fy);c.closePath();c.fill();c.restore();
+  const hx=cx-w/2+s.hx,hy=fy-s.ay+s.hy;const bp=t%6;if(bp<3.6)bubble(c,'MOVE.',hx+40,hy-18,hx+6,hy-4,Math.min(1,bp*5,(3.6-bp)*5));
+  txt(c,'CAMERA 1/2',LW-6,LH-10,'#8a7aa8',{al:'right',sh:false});hudBar(c,'STREET','COLOSSAL',t);crt(c)}
+
+// ---- scene 3: PLANETARY over the city, food in orbit (camera zoomed out x1/2) ----
+let cityBg=null;
+function mkCity(){const c=mkC(LW,LH),x=c.getContext('2d');x.imageSmoothingEnabled=false;const g=x.createLinearGradient(0,0,0,LH);g.addColorStop(0,'#08041a');g.addColorStop(.7,'#2a0f3a');g.addColorStop(1,'#4a1a4a');x.fillStyle=g;x.fillRect(0,0,LW,LH);
+  for(let i=0;i<140;i++)rect(x,hsh(i,4,6)*LW,hsh(i,5,6)*200,1,1,`rgba(255,255,255,${.15+.5*hsh(i,6,6)})`);cityBg=c;return c}
+function skyline(c,t){for(let i=0;i<30;i++){const bh=26+hsh(i,1,4)*74,bw=12+hsh(i,2,4)*14,bx=i*17-6;rect(c,bx,LH-bh,bw,bh,'#140a24');rect(c,bx,LH-bh,bw,1,'#2a1a44');
+    for(let wy=LH-bh+3;wy<LH-2;wy+=4)for(let wx=bx+2;wx<bx+bw-2;wx+=3)if(hsh(wx,wy,7)<.3)rect(c,wx,wy,1,2,hsh(wx,wy,3)<.25?'#ff5fd1':hsh(wx,wy,8)<.2?'#4fe0ff':'#ffd9a0')}}
+function scCity(c,vn,t){c.drawImage(cityBg||mkCity(),0,0);
+  const s=sf(vn,'PLANETARY',anim(t,1.7)),w=s.img.width,h=s.img.height,cx=240,by=228;
+  glow(c,cx,by-h/2,w*.9,'#ff9fd8',.12);
+  const items=['burger','fish','donut','pizza','bowl','fish','burger','donut'];const orb=items.map((n,i)=>{const a=t*.45+i*Math.PI*2/items.length;return {n,x:cx+Math.cos(a)*w*.72,y:by-h*.55+Math.sin(a)*22-Math.cos(a)*10,front:Math.sin(a)>0}});
+  c.save();c.globalAlpha=.25;c.strokeStyle='#ffd9a0';c.beginPath();c.ellipse(cx,by-h*.55,w*.72,24,-.12,0,Math.PI*2);c.stroke();c.restore();
+  for(const o of orb)if(!o.front)drawProp(c,o.n,o.x,o.y,1);
+  drawS(c,s,cx-w/2+s.ax,by,1);
+  for(const o of orb)if(o.front){glow(c,o.x,o.y-3,8,'#ffd23a',.2);drawProp(c,o.n,o.x,o.y,2)}
+  skyline(c,t);
+  const hx=cx-w/2+s.hx,hy=by-s.ay+s.hy;const bp=t%6;if(bp<3.6)bubble(c,'STILL PECKISH.',hx+62,hy-8,hx+8,hy,Math.min(1,bp*5,(3.6-bp)*5));
+  txt(c,'CAMERA 1/2',LW-6,LH-10,'#8a7aa8',{al:'right',sh:false});hudBar(c,'CITY','PLANETARY',t);crt(c)}
+
+// ---- flop: COLOSSAL fast asleep in the living room (fairy lights, as in the video) ----
+let roomBg=null;
+function mkRoom(){const c=mkC(LW,LH),x=c.getContext('2d');x.imageSmoothingEnabled=false;const g=x.createLinearGradient(0,0,0,LH);g.addColorStop(0,'#14102a');g.addColorStop(1,'#22183a');x.fillStyle=g;x.fillRect(0,0,LW,LH);
+  // couch at the back
+  box(x,40,96,250,90,'#0b0614');rect(x,41,97,248,60,'#4c5652');rect(x,41,157,248,28,'#5c6662');rect(x,41,97,248,1,'#7a8480');box(x,28,120,22,66,'#0b0614');rect(x,29,121,20,64,'#525c58');box(x,280,120,22,66,'#0b0614');rect(x,281,121,20,64,'#525c58');
+  // lamp + books
+  rect(x,380,110,3,104,'#2a2030');pxEll(x,381,104,16,10,'#e8c890');rect(x,365,104,33,1,'#ffe9b0');
+  box(x,410,188,46,10,'#0b0614');rect(x,411,189,44,8,'#c83a3a');box(x,414,178,40,10,'#0b0614');rect(x,415,179,38,8,'#e8c23a');
+  rect(x,0,214,LW,LH-214,'#b8b0c8');rect(x,0,214,LW,2,'#d8d0e8');for(let y=218;y<LH;y+=3)for(let i=(y%2)*3;i<LW;i+=6)rect(x,i,y,2,1,'#aaa2ba');roomBg=c;return c}
+function scFlop(c,vn,t){c.drawImage(roomBg||mkRoom(),0,0);
+  // blue + warm-white fairy lights along the floor and the couch
+  fairyLights(c,22,10,15,t);c.save();c.globalAlpha=.9;for(let i=0;i<22;i++){const x=10+i*22,y=226+Math.round(Math.sin(i*1.7)*3);const col=i%2?'#ffe9b0':'#4f8cff';glow(c,x,y,10,col,.3*(.6+.4*Math.sin(t*2+i)));rect(c,x,y,2,2,col)}c.restore();
+  const st=anim(t,.3),s=bf(vn,{br:st.br,tail:st.tail}),w=s.img.width*SC,cx=236,fy=230;
+  c.save();c.globalAlpha=.3;pxEll(c,cx,fy,w*.5,4,'#05030a');c.restore();drawS(c,s,cx-w/2+s.ax*SC,fy);
+  const hx=cx-w/2+s.hx*SC,hy=fy-s.ay*SC+s.hy*SC;
+  for(let i=0;i<3;i++){const p=(t*.5+i/3)%1;txt(c,'Z',hx+6+p*16,hy-10-p*34,`rgba(220,230,255,${1-p})`,{sc:1+(i%2),sh:false})}
+  // dream bubble: what she's dreaming about
+  const dx=hx-40,dy=hy-74;c.save();for(const [ox,oy,r] of [[22,40,3],[12,30,5]]){pxEll(c,dx+ox+20,dy+oy+8,r+1,r+1,'#0b0614');pxEll(c,dx+ox+20,dy+oy+8,r,r,'#f4f0e8')}
+  pxEll(c,dx,dy,34,17,'#0b0614');pxEll(c,dx,dy,33,16,'#f4f0e8');const dn=['burger','fish','donut'][Math.floor(t/2.2)%3];drawProp(c,dn,dx-10,dy+7,2);drawProp(c,'fish',dx+14,dy+6,1);c.restore();
+  txt(c,'ZZZ',LW-6,LH-10,'#8a7aa8',{al:'right',sh:false});hudBar(c,'LIVING ROOM','COLOSSAL · ASLEEP',t);crt(c)}
+
+// ---- wiring ----
+function section(root,title,sub){const d=document.createElement('section');d.className='card';d.innerHTML=`<h2>${title}</h2>${sub?`<p>${sub}</p>`:''}`;root.appendChild(d);return d}
+function buildSF(){const root=document.getElementById('cards');
+  const L=lineupLayout(SV,SC);const s1=section(root,'SUPERFAT LINEUP','Same canvas scale as the game (1 sprite pixel = 2 game pixels). Her face, ears and crown never grow, so the head sinks deeper and looks smaller every size. Floor bows and cracks.');
+  const w1=document.createElement('div');w1.className='scr';w1.id='lineup';s1.appendChild(w1);mkCanvas(w1,L.w,L.h,(c,t)=>drawLineup(c,SV,t,L,SC),{scale:1});
+  const LL=loungeLayout(SV,SC);const s2=section(root,'LOUNGE AT EVERY SIZE','The couch photo: chest up, front legs draped forward with paws crossed, big round haunch, heavy lids and a side-eye.');
+  const w2=document.createElement('div');w2.className='scr';w2.id='lounge';s2.appendChild(w2);mkCanvas(w2,LL.w,LL.h,(c,t)=>drawLounge(c,SV,t,LL,SC),{scale:1});
+  const sc=[['scene1','1 · WEDGED IN THE KITCHEN (COLOSSAL, camera ×1)',scKitchen],['scene2','2 · THE STREET, A CAR FOR SCALE (COLOSSAL, camera ×½)',scStreet],['scene3','3 · PLANETARY OVER THE CITY, FOOD IN ORBIT (camera ×½)',scCity],['flop','4 · THE FLOP AT COLOSSAL: ASLEEP, DREAMING OF FOOD',scFlop]];
+  const s3=section(root,'SCENES · 480×270 GAME CANVAS','');
+  for(const [id,title,fn] of sc){const l=document.createElement('div');l.className='lbl';l.textContent=title;s3.appendChild(l);const w=document.createElement('div');w.className='scr';w.id=id;s3.appendChild(w);mkCanvas(w,LW,LH,(c,t)=>fn(c,SV,t))}
+  const L4=lineupLayout('V4',1);const s4=section(root,'FOR COMPARISON: THE SAME SIZES IN V4 STYLE','Shown at half size (V4 is a 1.5× sprite).');
+  const w4=document.createElement('div');w4.className='scr';w4.id='lineupV4';s4.appendChild(w4);mkCanvas(w4,L4.w,L4.h,(c,t)=>drawLineup(c,'V4',t,L4,1),{scale:1});
+  observe();
+}
+window.__RANNI={freeze(t){FROZEN=t;T=t;CANV.forEach(o=>paint(o,t))},unfreeze(){FROZEN=null}};
+buildSF();CANV.forEach(o=>paint(o,0));requestAnimationFrame(loop);
+</script></body></html>

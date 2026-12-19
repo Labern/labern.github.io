@@ -33,7 +33,7 @@ const mkC=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;
 // brown mackerel tabby: warm grey-brown, dark wavy stripes, tan round the eyes, white muzzle/chin/throat, pink-brown nose, olive-gold eyes
 const PAL={
   base:'#9a7e60',stripe:'#4b3725',stripe2:'#36271a',white:'#f2eadb',whiteS:'#d2c4ae',buff:'#c9b292',
-  tan:'#d09c62',paw:'#b8a285',nose:'#d4857a',noseD:'#a3594f',eye:'#c6b43c',eyeD:'#8f8226',pup:'#221a08',
+  tan:'#d09c62',paw:'#b8a285',nose:'#d4857a',noseD:'#a3594f',eye:'#a9a45e',eyeD:'#7e7b47',pup:'#1b160c',
   iear:'#dc9c8e',mouth:'#4a2c22',tongue:'#f08ca0',maw:'#5a1c2a',spark:'#ffffff',drool:'#bfe8ff'
 };
 const OUT=mix(PAL.base,'#05030a',.82);          // Nine Lives outline rule
@@ -79,10 +79,14 @@ function render(g,st){
   const {w,h}=g,cv=mkC(w,h),x=cv.getContext('2d'),im=x.createImageData(w,h),D=im.data,col=new Array(w*h);
   for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx,m=g.m[i];if(!m)continue;const P=g.parts[g.p[i]]||{};
     let c=m===M.COL?g.c[i]:MATC[m];
+    let roll=0;
+    if((m===M.FUR||m===M.BUFF)&&P.rolls){for(const [rx0,ry0,rrx,rry] of P.rolls){const ux=(xx+.5-rx0)/rrx,uy=(y+.5-ry0)/rry;if(uy<.15)continue;const d=Math.sqrt(ux*ux+uy*uy),e=(d-1)*Math.min(rrx,rry);if(e>-.8&&e<.45){roll=1;break}if(e>=.45&&e<1.5){roll=2;break}}}
     if(m===M.FUR&&P.pat){const s=P.pat(xx+.5,y+.5,g.s[i]);if(s===1)c=PAL.stripe;else if(s===2)c=PAL.stripe2;else if(s===3)c=mix(PAL.base,PAL.stripe,.45);else if(s===4)c=PAL.tan}
     else if((m===M.BUFF||m===M.PAW||m===M.WHITE)&&P.pat2){const s=P.pat2(xx+.5,y+.5,g.s[i]);if(s===1)c=mix(c,PAL.stripe,.5);else if(s===2)c=mix(c,PAL.stripe,.75)}
     if(!FLAT.has(m)){let t=0;
-      if(st.mode==='edge'){if(!g.get(xx,y-1))t+=.18;else if(!g.get(xx,y+1))t-=.2;if(P.far)t-=.25}
+      if(P.bands&&P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,q=1-nx*nx-ny*ny,z=q>0?Math.sqrt(q):0;const L=-.42*nx-.62*ny+.66*z;
+        t+=L>.8?.1:L>.45?.03:L>.12?-.07:L>-.18?-.16:-.25;if(!g.get(xx,y-1))t+=.15;else if(!g.get(xx,y+1))t-=.15;if(P.ground!==undefined&&y>=P.ground-1)t-=.08}
+      else if(st.mode==='edge'){if(!g.get(xx,y-1))t+=.18;else if(!g.get(xx,y+1))t-=.2;if(P.far)t-=.25}
       else{
         if(P.form){const [cx,cy,rx,ry]=P.form,nx=(xx+.5-cx)/rx,ny=(y+.5-cy)/ry,d=nx*.5+ny*.86,r2=nx*nx+ny*ny;
           if(d>.98&&r2>.55)t-=.27;else if(d>.42&&r2>.28)t-=.15;else if(d<-.58&&r2>.42)t+=.1}
@@ -90,16 +94,20 @@ function render(g,st){
         if(P.ground!==undefined&&y>=P.ground-1)t-=.12;
         if(P.far)t-=.22;
         if(m===M.WHITE&&t<0)t*=.45}
+      if(roll===1)t-=.3;else if(roll===2)t+=.07;
       c=tone(c,t,st)}
     col[i]=c}
+  {const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A||A.noline)continue;
+      for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.ring&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push(i);break}}}
+    for(const i of add)col[i]=mix(col[i],OUT,.7)}
   // inner lines: pixels of a part sitting just behind/under a front part flagged .line
   if(st.mode==='form'){const add=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(!g.m[i]||FLAT.has(g.m[i]))continue;const A=g.parts[g.p[i]];if(!A)continue;
       if(A.noline)continue;
       for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const q=g.pid(xx+dx,y+dy);if(!q||q===g.p[i])continue;const B=g.parts[q];if(B&&B.line&&B.z>A.z&&g.get(xx+dx,y+dy)!==M.COL){add.push([i,dy===-1?-.42:-.32]);break}}}
-    for(const [i,t] of add)col[i]=tone(col[i],t,st);
-    // soft 1px transition where striped fur meets the pale belly / bib
+    for(const [i,t] of add)col[i]=tone(col[i],t,st)}
+  {// soft 1px transition where striped fur meets the pale belly / bib (form mode everywhere, edge mode only on big banded masses)
     const fr=[];for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;if(g.m[i]!==M.FUR)continue;for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const mm=g.get(xx+dx,y+dy);if(mm===M.BUFF||mm===M.WHITE){fr.push([i,col[(y+dy)*w+xx+dx]]);break}}}
-    for(const [i,c] of fr)col[i]=mix(col[i],c,.42)}
+    if(st.mode==='form'||g.parts.some(p=>p&&p.bands&&p.form&&p.form[2]>30))for(const [i,c] of fr)col[i]=mix(col[i],c,.42)}
   for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=y*w+xx;let c=col[i];
     if(!g.m[i]){if(g.get(xx-1,y)||g.get(xx+1,y)||g.get(xx,y-1)||g.get(xx,y+1))c=OUT;else continue}
     const [r,gg,b]=h2r(c);D[i*4]=r;D[i*4+1]=gg;D[i*4+2]=b;D[i*4+3]=255}
@@ -152,11 +160,12 @@ const FACE1={
   ".........www.........",
   ".........www........."],
   eyes:{
-    half:{L:[[".kkk",".epe"],-5,-1]},
-    closed:{L:[["....","kkkk"],-5,-1]},
-    wide:{L:[[".kkk",".hee",".epp"],-5,-2]},
-    grump:{L:[["ss..","kk..",".ekk"],-5,-2]},
-    smug:{L:[["k..k",".kk."],-5,-1]},
+    half:{L:[[".kkkk","kEhpE",".eppe"],-6,-2],R:[["kkkk.","EhpEk","eppe."],2,-2]},
+    side:{L:[[".kkkk","khpEE",".ppee"],-6,-2],R:[["kkkk.","hpEEk","ppee."],2,-2]},
+    closed:{L:[[".....","k....",".kkkk"],-6,-2]},
+    wide:{L:[[".EEEE",".ehpe",".eppe","..ee."],-6,-3],R:[["EEEE.","ehpe.","eppe.",".ee.."],2,-3]},
+    grump:{L:[[".kkkk",".kkkk","khpEE"],-6,-2],R:[["kkkk.","kkkk.","hpEEk"],2,-2]},
+    smug:{L:[[".....","k...k",".kkk."],-6,-2]},
   },
   mouth:{
     flat:[["...m...","..ccc.."],-3,3],
@@ -172,28 +181,30 @@ const SIDE1={
   "...............",
   ".....s.s.......",
   "....s.s.s......",
-  ".......tt......",
+  "...............",
   "...............",
   "..s............",
   "..s.t..ttwn.vv.",
   "........wcw.v..",
   ".......www.....",
   "..............."],
-  eyes:{half:["....k..kkk.....","....e..ep......"],closed:["...............","....k..kkk....."]},
-  eo:-1
+  eyes:{half:["...kkk.kkk.....","....Ep.Ehp.....","....ep.epp....."],closed:["...............","...k...........","....kk.kkk....."]},
+  eo:-2
 };
 
 function stampFace(g,F,hx,hy,mood,part){
   const ox=Math.floor(F.base[0].length/2),oy=Math.floor(F.base.length/2);
   g.tpl(F.base,hx,hy,ox,oy,{part});
-  const ek={deadpan:'half',blink:'closed',grumpy:'grump',smug:'smug',ecstatic:'wide'}[mood]||'half';
+  const MT=F.moods&&F.moods[mood];
+  const ek=MT?MT.e:({deadpan:'half',blink:'closed',grumpy:'grump',smug:'smug',ecstatic:'wide',side:'side'}[mood]||'half');
   const E=F.eyes[ek];const [rows,c0,r0]=E.L;
   g.tpl(rows,hx+c0,hy+r0,0,0,{part});
   const R=E.R||[rows.map(r=>r.split('').reverse().join('')),-c0-rows[0].length+1,r0];
   g.tpl(R[0],hx+R[1],hy+R[2],0,0,{part});
-  const mk={deadpan:'flat',blink:'flat',grumpy:'frown',smug:'smirk',ecstatic:'open'}[mood]||'flat';
+  const mk=MT?MT.m:({deadpan:'flat',blink:'flat',grumpy:'frown',smug:'smirk',ecstatic:'open',side:'flat'}[mood]||'flat');
   const Mo=F.mouth[mk];g.tpl(Mo[0],hx+Mo[1],hy+Mo[2],0,0,{part,any:true});
-  if(mood==='ecstatic'){g.dec.push([hx+1,hy+6,PAL.drool]);g.dec.push([hx+1,hy+7,PAL.drool])}
+  if(MT&&MT.x)for(const [rows,c0,r0,any] of MT.x)g.tpl(rows,hx+c0,hy+r0,0,0,{part,any:!!any});
+  if(mood==='ecstatic'&&!MT){g.dec.push([hx+1,hy+6,PAL.drool]);g.dec.push([hx+1,hy+7,PAL.drool])}
 }
 
 // ---------- shape presets (units; scaled by k) ----------
@@ -321,10 +332,10 @@ function buildFlop(V,st){
     C.r.forEach((row,j)=>{for(let i=0;i<row.length;i++){const c=row[i];if(c==='.')continue;g.col(cx0+i+Math.floor(j*.5),cy0+j,C.c[c],pC)}})}
   return {img:render(g,V.st),ax:ox,ay:GY,w:gw,h:gh};
 }
-const FACE2={"base": [".........................................", ".........................................", ".........................................", ".................S..S..S.................", ".................s..S..s.................", ".............s...s..s..s...s.............", "............s...s...s...s...s............", "............s...s...s...s...s............", "...............s...s.s...s...............", "..................s...s..................", "...........sttttt..ttt..ttttts...........", "..........s........ttt........s..........", "..........t.......ttttt.......t..........", ".........st.......ttttt.......ts.........", ".......ss..tttttt.nhnnn.tttttt..ss.......", "......s............NnN............s......", "Vv.......s.....wwww.N.wwww.....s.......vV", "..vv...ss.....wwWwww.wwwWww.....ss...vv..", "......s.......WWwWwwwwwWwWW.......s......", "..vv...........WwwwwwwwwwW...........vv..", "Vv..............wwwwwwwww..............vV", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", "........................................."], "eyes": {"half": {"L": [[".kkkkk.", "kEEppEk", ".eeppe."], -9, -2]}, "closed": {"L": [[".......", "k.....k", ".kkkkk."], -9, -2]}, "wide": {"L": [["..kkk..", ".keeek.", "kehhpek", "keepppk", ".keepe."], -9, -4]}, "grump": {"L": [["ss.....", ".ssk...", "kkkkkk.", ".eEpkk.", "..ee..."], -9, -4]}, "smug": {"L": [["..sss..", ".......", "k.....k", ".kkkkk."], -9, -4]}}, "mouth": {"flat": [["...m...", ".ccmcc.", "......."], -3, 4], "frown": [["...m...", "..cmc..", ".c...c.", "c.....c"], -3, 4], "smirk": [["...m..c", "..cmmc.", ".c....."], -3, 4], "open": [["..rmr..", ".rrrrr.", ".rooor.", "..ooo.."], -3, 4]}};
-const FACE15={"base": [".................................", ".................................", ".................................", "..............s.S.s..............", "..........s..s..s..s..s..........", "..........s..s..s..s..s..........", "............s..s.s..s............", "..........tttt.....tttt..........", "................t................", ".........t....t.t.t....t.........", ".......s.t....t...t....t.s.......", ".....ss...tttt.nnn.tttt...ss.....", ".v...........wwwNwww...........v.", "..vv..ss....wWwwwwwWw....ss..vv..", ".....s......wwWwwwWww......s.....", "..vv.........wwwwwww.........vv..", ".v............wwwww............v.", "..............wwwww..............", "..............wwwww..............", "..............wwwww..............", "................................."], "eyes": {"half": {"L": [[".kkkk", "kEpEk", ".epe."], -7, -2]}, "closed": {"L": [[".....", "k...k", ".kkk."], -7, -2]}, "wide": {"L": [[".kkk.", "kehek", "kepp.", ".epe."], -7, -3]}, "grump": {"L": [["ss...", "kkkk.", ".epkk"], -7, -3]}, "smug": {"L": [[".sss.", ".....", "k...k", ".kkk."], -7, -4]}}, "mouth": {"flat": [["..m..", ".cmc.", "....."], -2, 3], "frown": [["..m..", ".cmc.", "c...c"], -2, 3], "smirk": [["..m.c", ".cmc.", "c...."], -2, 3], "open": [[".rmr.", ".ror.", "..o.."], -2, 3]}};
+const FACE2={"base": [".........................................", ".........................................", ".........................................", ".................S..S..S.................", ".................s..S..s.................", ".............s...s..s..s...s.............", "............s...s...s...s...s............", "............s...s...s...s...s............", "...............s...s.s...s...............", "..................s...s..................", "...........sttttt..ttt..ttttts...........", "..........s........ttt........s..........", "..........t.......ttttt.......t..........", ".........st.......ttttt.......ts.........", ".......ss..tttttt.nhnnn.tttttt..ss.......", "......s............NnN............s......", "Vv.......s.....wwww.N.wwww.....s.......vV", "..vv...ss.....wwWwww.wwwWww.....ss...vv..", "......s.......WWwWwwwwwWwWW.......s......", "..vv...........WwwwwwwwwwW...........vv..", "Vv..............wwwwwwwww..............vV", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", ".................wwwwwww.................", "........................................."], "eyes": {"half": {"L": [[".kkkkk.", "kEEhpEk", ".eeppe."], -9, -2], "R": [[".kkkkk.", "kEhpEEk", ".eppee."], 3, -2]}, "side": {"L": [[".kkkkk.", "khpEEEk", ".ppeee."], -9, -2], "R": [[".kkkkk.", "khpEEEk", ".ppeee."], 3, -2]}, "closed": {"L": [[".......", "k.....k", ".kkkkk."], -9, -2]}, "wide": {"L": [["..EEE..", ".EhppE.", "eepppee", "eepppee", ".eeeee."], -9, -4], "R": [["..EEE..", ".EhppE.", "eepppee", "eepppee", ".eeeee."], 3, -4]}, "grump": {"L": [[".......", ".kkkkk.", "kkkkkkk", "khpEEEk", ".ppeee."], -9, -4], "R": [[".......", ".kkkkk.", "kkkkkkk", "khpEEEk", ".ppeee."], 3, -4]}, "smug": {"L": [["..sss..", ".......", "k.....k", ".kkkkk."], -9, -4]}}, "mouth": {"flat": [["...m...", ".ccmcc.", "......."], -3, 4], "frown": [["...m...", "..cmc..", ".c...c.", "c.....c"], -3, 4], "smirk": [["...m..c", "..cmmc.", ".c....."], -3, 4], "open": [["..rmr..", ".rrrrr.", ".rooor.", "..ooo.."], -3, 4]}};
+const FACE15={"base": [".................................", ".................................", ".................................", "..............s.S.s..............", "..........s..s..s..s..s..........", "..........s..s..s..s..s..........", "............s..s.s..s............", "..........tttt.....tttt..........", "................t................", ".........t....t.t.t....t.........", ".......s.t....t...t....t.s.......", ".....ss...tttt.nnn.tttt...ss.....", ".v...........wwwNwww...........v.", "..vv..ss....wWwwwwwWw....ss..vv..", ".....s......wwWwwwWww......s.....", "..vv.........wwwwwww.........vv..", ".v............wwwww............v.", "..............wwwww..............", "..............wwwww..............", "..............wwwww..............", "................................."], "eyes": {"half": {"L": [[".kkkkk", "kEEhpE", ".eeppe", "..eee."], -8, -2], "R": [["kkkkk.", "EhpEEk", "eppee.", ".eee.."], 3, -2]}, "side": {"L": [[".kkkkk", "khpEEE", ".ppeee", "..eee."], -8, -2], "R": [["kkkkk.", "hpEEEk", "ppeee.", ".eee.."], 3, -2]}, "closed": {"L": [["......", "k.....", ".kkkkk"], -8, -2]}, "wide": {"L": [["..EEE.", ".Ehppe", ".epppe", ".epppe", "..eee."], -8, -3], "R": [[".EEE..", "Ehppe.", "epppe.", "epppe.", ".eee.."], 3, -3]}, "grump": {"L": [[".kkkkk", ".kkkkk", "khpEEE", ".ppeee"], -8, -3], "R": [["kkkkk.", "kkkkk.", "hpEEEk", "ppeee."], 3, -3]}, "smug": {"L": [["......", "k....k", ".kkkk."], -8, -1]}}, "mouth": {"flat": [["..m..", ".cmc.", "....."], -2, 3], "frown": [["..m..", ".cmc.", "c...c"], -2, 3], "smirk": [["..m.c", ".cmc.", "c...."], -2, 3], "open": [[".rmr.", ".ror.", "..o.."], -2, 3]}};
 const SIDE2={"base": ["..............................", "..............................", "...............s..............", "...........s.s..s.............", ".........s.s.s................", ".........s.s..s...............", "........s...s.................", "..............................", "...............tt.............", "..............................", "........t..........t..........", ".....s.............t..........", "...ss....t....tttt...nn.......", ".....................nN...v...", ".....s.............www..vv....", "...ss.............wWwm........", ".................wwwcc..vv....", "................www.......vv..", "..............................", "..............................", ".............................."], "ox": 12, "oy": 11, "eyes": {"half": [".........kk...kkkkk...........", ".........Ep..kEEppE...........", ".........ep..eeeppk...........", ".............................."], "closed": ["..............................", ".............k....k...........", ".........kk...kkkk............", ".............................."]}, "eo": -2};
-const SIDE15={"base": [".......................", "............s..........", "........s.s............", "........s.s............", ".......s...s...........", "......s...tttt.........", ".......................", ".......................", "....s.t................", "...s...t..ttt...nn...v.", "..............wwN..vv..", "...ss........wwwm......", "............wwwc...vv..", "............www......v.", ".......................", "......................."], "ox": 9, "oy": 8, "eyes": {"half": ["......kk..kkkkk........", ".......e..Eppe........."], "closed": ["..............k........", "......kk..kkkk........."]}, "eo": -1};
+const SIDE15={"base": [".......................", "............s..........", "........s.s............", "........s.s............", ".......s...s...........", "......s................", ".......................", ".......................", "....s.t................", "...s...t..ttt...nn...v.", "..............wwN..vv..", "...ss........wwwm......", "............wwwc...vv..", "............www......v.", ".......................", "......................."], "ox": 9, "oy": 8, "eyes": {"half": ["......kk..kkkk.........", "......Ep.kEhpE.........", "......ep..eppe........."], "closed": [".......................", ".........k.............", "......kk..kkkk........."]}, "eo": -2};
 const CHUNK_FRONT={head:[0,-19,6.6,5.4],cheek:[4.4,1.8,3.9,3.4],mound:[0,-9.4,13.2,10.2],spread:[0,-4,15.2,4.8],haunch:[11.4,-4.2,4.6,4.4],hfoot:[13.8,-1.1,2.4,1.2],
   fleg:[4.4,-4,1.4],fpaw:[4.6,-1.1,2.1,1.2],belly:[0,-6.4,7.8,5.6],bellyFront:true,bib:[0,-13.8,3.4,2.3],ear:[-6.8,-2,-1.9,-5,-6.6,-10],tail:1};
 const CHUNK_SIDE={body:[0,-8.4,10,6.8],sag:[1.6,-4.4,8.8,4.3],haunch:[-6.4,-6,4.9,5.3],chest:[7,-7,5,5.6],head:[10.8,-10.2,5.2,4.8],cheek:[.8,1.7,4.2,3.6],
@@ -547,10 +558,14 @@ function drawSheet(c,vn,t,L){
 
 // ---- wiring ----
 const CANV=[];
-function mkCanvas(parent,lw,lh,draw){const cv=document.createElement('canvas');cv.className='px';parent.appendChild(cv);const o={cv,lw,lh,draw,vis:true,ctx:cv.getContext('2d')};CANV.push(o);sizeCanvas(o);return o}
-function sizeCanvas(o){const dpr=window.devicePixelRatio||1;const av=o.cv.parentElement.clientWidth||960,cssW=av>=960?960:av;const S=Math.max(1,Math.min(4,Math.ceil(cssW/o.lw*dpr)));
+function mkCanvas(parent,lw,lh,draw,opt={}){const cv=document.createElement('canvas');cv.className='px';parent.appendChild(cv);const o={cv,lw,lh,draw,vis:true,ctx:cv.getContext('2d'),scale:opt.scale};CANV.push(o);sizeCanvas(o);return o}
+function sizeCanvas(o){const dpr=window.devicePixelRatio||1;const av=o.cv.parentElement.clientWidth||960,want=o.scale?o.lw*o.scale:960,cssW=av>=want?want:av;const S=Math.max(1,Math.min(4,Math.ceil(cssW/o.lw*dpr)));
   o.S=S;o.cv.width=o.lw*S;o.cv.height=o.lh*S;o.cv.style.width=cssW+'px';o.cv.style.height=Math.round(cssW*o.lh/o.lw)+'px';o.ctx.imageSmoothingEnabled=false}
 function paint(o,t){const c=o.ctx;c.setTransform(o.S,0,0,o.S,0,0);c.imageSmoothingEnabled=false;o.draw(c,t)}
+let last=0;
+function loop(ms){const dt=Math.min(.05,(ms-last)/1000||0);last=ms;if(FROZEN===null)T+=dt;for(const o of CANV)if(o.vis||FROZEN!==null)paint(o,FROZEN!==null?FROZEN:T);requestAnimationFrame(loop)}
+function observe(){if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{for(const e of es){const o=CANV.find(o=>o.cv===e.target);if(o)o.vis=e.isIntersecting}});CANV.forEach(o=>io.observe(o.cv))}
+  addEventListener('resize',()=>{CANV.forEach(sizeCanvas);CANV.forEach(o=>paint(o,T))})}
 function build(){
   const root=document.getElementById('cards');
   for(const vn of Object.keys(VARS)){const V=VARS[vn];
@@ -564,11 +579,8 @@ function build(){
     const L=sheetLayout(vn);if(L.ss!==SC)l3.textContent='MODEL SHEET · half size (this is a double-resolution sprite) · Nine Lives cat shown at the same half size';const w3=document.createElement('div');w3.className='scr';card.appendChild(w3);mkCanvas(w3,LW,L.h,(c,t)=>drawSheet(c,vn,t,L));
     if(V.note){const n=document.createElement('p');n.className='note';n.textContent=V.note;card.appendChild(n)}
   }
-  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{for(const e of es){const o=CANV.find(o=>o.cv===e.target);if(o)o.vis=e.isIntersecting}});CANV.forEach(o=>io.observe(o.cv))}
-  addEventListener('resize',()=>{CANV.forEach(sizeCanvas);CANV.forEach(o=>paint(o,T))});
+  observe();
 }
-let last=0;
-function loop(ms){const dt=Math.min(.05,(ms-last)/1000||0);last=ms;if(FROZEN===null)T+=dt;for(const o of CANV)if(o.vis||FROZEN!==null)paint(o,FROZEN!==null?FROZEN:T);requestAnimationFrame(loop)}
 window.__RANNI={freeze(t){FROZEN=t;T=t;CANV.forEach(o=>paint(o,t))},unfreeze(){FROZEN=null},VARS,buildFront,buildSide,buildFlop};
 build();CANV.forEach(o=>paint(o,0));requestAnimationFrame(loop);
 </script></body></html>
