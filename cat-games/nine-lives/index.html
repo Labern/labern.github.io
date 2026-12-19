@@ -850,7 +850,7 @@ function slow(t,k){slowT=Math.max(slowT,t);slowK=Math.min(slowK,k)}
 function big(s,c,o={}){bigs.push(Object.assign({s,c,t:0,life:1.6,sc:2,y:84},o))}
 
 function newRun(){
-  if(!meta.seenIntro){phase='intro';pt=0;meta.seenIntro=1;saveMeta();introNext=true;return}
+  /* story intro disabled: owner will write a new one (drawIntro kept) */
   G={stage:1,lives:TUNING.livesStart,score:0,scoreShown:0,fish:0,fishF:0,scars:[],relics:{},buffs:{},nextBuffs:{},curse:null,nextCurse:null,deaths:[],kills:0,bestCombo:0,jackpots:0,wagers:0,wagersWon:0,wagerLoss:0,fishMult:1,fishMultStages:0,luck:0,offerings:0,ghosted:0,lastLife:false,t:0,balls:0,bossKills:0,newHats:[]};
   if(meta.startRelic&&meta.vault.includes(meta.startRelic))G.relics[meta.startRelic]=1;
   G.hatsBefore=HATS.filter(hatOK);
@@ -2393,7 +2393,6 @@ function drawMachineStatic(){
   for(const [sx,sy] of [[x0+6,y0+6],[x1-8,y0+6],[x0+6,y1-8],[x1-8,y1-8]]){rect(sx,sy,2,2,'#ffe48a');rect(sx+1,sy+1,1,1,'#a87a20')}
   // marquee plate
   box(cx-56,y0+5,112,12,'#3a2208');box(cx-55,y0+6,110,10,'#d8a83a');rect(cx-54,y0+6,108,1,'#fff0b0');rect(cx-54,y0+15,108,1,'#8a5a14');
-  if(!meta.tut.shrine)txt('DROP FOR POWERS',cx,y0+7,'#3a1a04',{al:'center',sh:false});
   // playfield (glass over deep navy, wave motif)
   const fx=BX0,fy=BTOP-3,fw=BX1-BX0,fh=BPOCK-fy;
   const g=ctx.createLinearGradient(0,fy,0,BPOCK);g.addColorStop(0,'#1c1236');g.addColorStop(1,'#0e0a1e');ctx.fillStyle=g;ctx.fillRect(fx,fy,fw,fh+30);
@@ -2477,8 +2476,7 @@ function drawShrine(){
   txt('LUCKY CAT',rx+69,12,'#ffd23a',{al:'center'});txt('SHRINE',rx+69,21,'#ffd9f4',{al:'center'});
   const cost=ballCost();const fr=SH.free>0;
   txt(fr?SH.free+' FREE BALL'+(SH.free>1?'S':'')+'!':'BALL: ¤'+cost,rx+69,34,fr?'#9cff57':'#ffe14a',{al:'center'});
-  if(!meta.tut.shrine)txt(touch?'DRAG ON BOARD, LET GO':'AIM ON BOARD, CLICK',rx+69,43,'#9a8ac0',{al:'center'});
-  btn(rx+6,52,126,20,SH.free>0?(meta.tut.shrine?'FREE BALL':'DROP FREE BALL'):'BUY BALL ¤'+cost,dropBall,{c:'#ffd23a',dis:SH.balls.length>=3||(!fr&&G.fish<cost)||!!SH.jack});
+  btn(rx+6,52,126,20,SH.free>0?'FREE BALL':'BUY BALL ¤'+cost,dropBall,{c:'#ffd23a',dis:SH.balls.length>=3||(!fr&&G.fish<cost)||!!SH.jack});
   // odds summary
   if(od){const jk=od.jack||0;txt('JACKPOT HERE: '+(jk>=.01?Math.round(jk*100)+'%':jk>0?'<1%':'0%'),rx+69,77,'#ffffff',{al:'center'})}else txt('CALCULATING ODDS...',rx+69,77,'#9a8ac0',{al:'center'});
   const can=!SH.wagered&&G.lives>=2&&!SH.balls.length&&!SH.jack;
@@ -2492,7 +2490,7 @@ function drawShrine(){
   q.forEach(([k,lv],i)=>{const x=rx+6+(i%2)*64,y=qy+Math.floor(i/2)*22,P=POCK[k],pop=SH.pop&&SH.pop.k===k&&SH.pop.t<.4;box(x,y,62,20,pop?'#ffffff':P.c);box(x+1,y+1,60,18,'#1a0f22');if(P.ic)smIcon(P.ic,x+3,y+4,2);else txt('×2',x+9,y+7,P.c,{al:'center'});txt(k==='curse'?'CURSE':POW[k].s,x+18,y+3,'#fff');txt(k==='curse'?'+50% ¤':'LV '+lv,x+18,y+11,P.c)});
   btn(rx+6,236,126,24,'ONWARD ▸ STAGE '+(G.stage+1),leaveShrine,{c:'#4fe0ff',dis:SH.balls.length>0||!!SH.jack,pulse:SH.free===0});
   if(SH.msgT>0){ctx.globalAlpha=Math.min(1,SH.msgT*2);const w=Math.min(BX1-BX0+40,tw(SH.msg)+16);panel((BX0+BX1)/2-w/2,BTOP+86,w,16,'#160812',SH.msgC);txt(SH.msg,(BX0+BX1)/2,BTOP+90,SH.msgC,{al:'center'});ctx.globalAlpha=1}
-  if(!meta.tut.shrine&&!SH.balls.length&&!SH.jack&&phase==='shrine'){rect(-4,0,BX0-6+4,H,'rgba(7,4,13,.82)');rect(BX1+6,0,W-BX1,H,'rgba(7,4,13,.82)');ui=ui.filter(u=>u.x>=BX0-6&&u.x<=BX1+6)}
+  if(false&&!meta.tut.shrine&&!SH.balls.length&&!SH.jack&&phase==='shrine'){rect(-4,0,BX0-6+4,H,'rgba(7,4,13,.82)');rect(BX1+6,0,W-BX1,H,'rgba(7,4,13,.82)');ui=ui.filter(u=>u.x>=BX0-6&&u.x<=BX1+6)}
   if(SH.jack)drawJackpot();
   drawRings(false,0);drawParts(false,0);drawTexts(false,0);drawBigs();
   for(const c of flyC){if(c.t<0)continue;const k=easeOut(Math.min(1,c.t/c.dur));const x=lerp(c.x0,c.x1,k),y=lerp(c.y0,c.y1,k)-Math.sin(k*Math.PI)*40;rect(x-2,y-2,5,4,'#ffd23a');glow(x,y,6,'#ffd23a',.6)}
