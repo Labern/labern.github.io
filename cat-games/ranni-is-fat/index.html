@@ -1252,10 +1252,11 @@ const musLvl=i=>i<3?0:i<6?1:i<10?2:i<14?3:i<18?4:5;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');window.__mainCtx=ctx;let S=1,K=1,KCAP=8;const COARSE=matchMedia('(pointer:coarse)').matches;
 // device pixels per art pixel in the frame buffer: 1:1 with the screen up to 4 (?s=8 for a 4K video render)
 const SCAP=(()=>{try{const q=+new URLSearchParams(location.search).get('s');if(q>=1&&q<=8)return Math.floor(q)}catch(e){}return 4})();
-// K, the frame buffer's scale: the largest whole divisor of S the device has shown it can hold at speed
-function pickK(){let k=1;for(const d of [8,6,5,4,3,2,1])if(d<=KCAP&&d<=S&&S%d===0){k=d;break}K=k;if(BUF&&BUF.width!==LW*K){BUF.width=LW*K;BUF.height=LH*K;bx.imageSmoothingEnabled=false}}
+// K, the scale of the frame buffer and of the canvas: the largest whole divisor of S the device has shown it can hold at
+// speed. CSS does the rest of the enlargement, pixel for pixel, so a lower K looks the same and only moves more coarsely.
+function pickK(){let k=1;for(const d of [8,6,5,4,3,2,1])if(d<=KCAP&&d<=S&&S%d===0){k=d;break}K=k;if(cv.width!==LW*K||cv.height!==LH*K){cv.width=LW*K;cv.height=LH*K;ctx.imageSmoothingEnabled=false}if(BUF&&BUF.width!==LW*K){BUF.width=LW*K;BUF.height=LH*K;bx.imageSmoothingEnabled=false}}
 function resize(){const dpr=window.devicePixelRatio||1,fit=Math.min(innerWidth/LW,innerHeight/LH),k=Math.floor(fit*dpr);const css=k>=1?k/dpr:fit;
-  S=Math.max(1,Math.min(SCAP,k>=1?k:Math.ceil(fit*dpr)));cv.width=LW*S;cv.height=LH*S;pickK();cv.style.width=LW*css+'px';cv.style.height=LH*css+'px';ctx.imageSmoothingEnabled=false}
+  S=Math.max(1,Math.min(SCAP,k>=1?k:Math.ceil(fit*dpr)));pickK();cv.style.width=LW*css+'px';cv.style.height=LH*css+'px';ctx.imageSmoothingEnabled=false}
 addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,250));if(window.visualViewport)visualViewport.addEventListener('resize',resize);resize();
 C=ctx;
 
@@ -1305,9 +1306,11 @@ const artO=(o,m)=>({blink:!!o.blink,tail:o.tail||0,mood:o.mood||m,back:!!o.back,
     "const out=[],tr=[];for(const key of __mk){const s=sprCache.get(key),c=s.img,buf=c.getContext('2d').getImageData(0,0,c.width,c.height).data.buffer,meta={};for(const k in s)if(k!=='img')meta[k]=s[k];out.push({key,w:c.width,h:c.height,buf,meta});tr.push(buf)}"+
     "postMessage({sprites:out},tr)};";
   const w=new Worker(URL.createObjectURL(new Blob(["'use strict';const ART={w:null},artWant=()=>{};\n",art,"\n",sp,"\n",tail],{type:'text/javascript'})));
-  w.onmessage=e=>{ART.busy=false;const d=e.data;if(d.sprites)for(const s of d.sprites)if(!sprCache.has(s.key)){const c=mkC(s.w,s.h);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(s.buf),s.w,s.h),0,0);sprCache.set(s.key,Object.assign({img:c},s.meta));ART.made++}artPump()};
-  w.onerror=e=>{ART.w=null;ART.q.length=0;if(e&&e.preventDefault)e.preventDefault()};ART.w=w}catch(e){ART.w=null}})();
-function artPump(){if(ART.w&&!ART.busy&&ART.q.length){const j=ART.q.shift();j.sent=true;ART.busy=true;ART.w.postMessage({kind:j.kind,a:j.a})}}
+  w.onmessage=e=>{if(!ART.w)return;ART.busy=false;clearTimeout(ART.wd);const d=e.data;if(d.err){artOff();return}if(d.sprites)for(const s of d.sprites)if(!sprCache.has(s.key)){const c=mkC(s.w,s.h);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(s.buf),s.w,s.h),0,0);sprCache.set(s.key,Object.assign({img:c},s.meta));ART.made++}artPump()};
+  w.onerror=e=>{artOff();if(e&&e.preventDefault)e.preventDefault()};ART.w=w}catch(e){ART.w=null}})();
+function artPump(){if(ART.w&&!ART.busy&&ART.q.length){const j=ART.q.shift();j.sent=true;ART.busy=true;clearTimeout(ART.wd);ART.wd=setTimeout(()=>{if(ART.busy)artOff()},8000);ART.w.postMessage({kind:j.kind,a:j.a})}}
+// no answer, or an error: stop using the worker, so every sprite is built here again and no stand-in is left on screen
+function artOff(){clearTimeout(ART.wd);const w=ART.w;ART.w=null;ART.q.length=0;ART.busy=false;if(w)try{w.terminate()}catch(e){}}
 // Ask for a sprite ahead of need. pri: 0 = on screen now, 1 = the next size's poses, 2 = its tails and blinks,
 // 3 = the size after, 4 = the fury. Asking again with more urgency moves it up the queue.
 function artWant(kind,a,pri=3){if(!ART.w)return;const tag=kind+JSON.stringify(a);let j=ART.asked.get(tag);
@@ -1369,7 +1372,8 @@ function drawRealRanni(){const id=idleState(T,.3);if(RN.pose==='flop'){const s=f
 // ================= SEQUENCES (generators; yield = seconds to wait) =================
 let SEQ=null,SEQw=0;
 function run(gen){SEQ=gen;SEQw=0;seqStep(0)}
-function seqStep(dt){if(!SEQ)return;SEQw-=dt;let guard=0;while(SEQ&&SEQw<=0&&guard++<50){const r=SEQ.next();if(r.done){SEQ=null;break}SEQw+=r.value||0}}
+// a sequence may start the next one as it ends (a queued snack): that one must not be thrown away with it
+function seqStep(dt){if(!SEQ)return;SEQw-=dt;let guard=0;while(SEQ&&SEQw<=0&&guard++<50){const g=SEQ,r=g.next();if(r.done){if(SEQ===g)SEQ=null;break}if(SEQ===g)SEQw+=r.value||0}}
 function sizeK(i){return clamp(i/LAST,0,1)}
 function setScene(i){wReset();const a=anchor(i);RN.x=a[0];RN.y=a[1];RN.dx=0;if(i===17)SCN.sun.lampT=null}
 function say(s,dur=2.4){ST.say={s,t0:T,dur}}
@@ -1583,7 +1587,7 @@ function draw(){const ctx=bx;C=ctx;ctx.setTransform(K,0,0,K,0,0);ctx.imageSmooth
     txt(C,'DREAM MODE',LW/2,48,'#b8a8ff',{al:'center',sc:2,ol:'#0b0614'});C.restore()}}
   drawFoodBubble();drawTop();drawMute();if(ST.phase==='dream')drawAngry();
   if(ST.phase==='sleep'||ST.phase==='wake')drawParticles();
-  const m=window.__mainCtx;m.setTransform(1,0,0,1,0,0);m.imageSmoothingEnabled=false;m.drawImage(BUF,0,0,LW*S,LH*S);m.setTransform(S,0,0,S,0,0);m.drawImage(scanC,0,0);C=bx}
+  const m=window.__mainCtx;m.setTransform(1,0,0,1,0,0);m.imageSmoothingEnabled=false;m.drawImage(BUF,0,0);m.setTransform(K,0,0,K,0,0);m.drawImage(scanC,0,0);C=bx}
 let offC=null,mC=null;
 function offFrame(){if(!offC){offC=mkC(LW,LH)}const x=offC.getContext('2d');x.imageSmoothingEnabled=false;x.setTransform(1,0,0,1,0,0);const oc=C;C=x;drawWorld(0);x.drawImage(dreamVig,0,0);C=oc;return offC}
 function inCloud(img,cx,cy,rx,ry,dx,dy,dw,dh){const m=maskC(),mx=m.getContext('2d');mx.setTransform(1,0,0,1,0,0);mx.globalCompositeOperation='source-over';mx.clearRect(0,0,LW,LH);const oc=C;C=mx;cloudBubble(cx,cy,rx,ry,'#fff','#fff');C=oc;
@@ -1608,13 +1612,15 @@ function update(dt){
   else if(DM.beatQ.length>32)DM.beatQ.length=0;
   if(DM.on&&ST.phase==='dream'){DM.want.state='dream';DM.want.lvl=musLvl(ST.step)}
   dmUpdate();dmTick()}
-// If the device cannot hold about 50 frames a second at this buffer scale for two seconds running, drop to the next
-// scale down. After 30 good seconds it tries the full scale once more; if that fails too, it stays down.
-let govN=0,govSlow=0,govT=-1500,govBad=0,govGood=0,govTries=0;
-function govern(dms){if(dms>250||document.hidden)return;govT+=dms;if(govT<0)return;govN++;if(dms>21)govSlow++;if(govT<1000)return;
-  const bad=govN>=12&&govSlow>govN*.4,good=govSlow<=govN*.1;govT=0;govN=0;govSlow=0;
-  if(K>1&&bad){if(++govBad>=2){KCAP=K-1;pickK();govBad=0;govGood=0;govT=-500}}else govBad=0;
-  if(KCAP<S&&govTries<1){govGood=good?govGood+1:0;if(govGood>=30){govTries++;KCAP=S;pickK();govGood=0;govT=-500}}}
+// Keeps weak devices at speed, judged every half second of play. Clearly struggling (under 33 frames a second for a
+// second): straight to art resolution, the cheapest there is. Only just missing (over 40% of frames late for two
+// seconds): one scale down. After 30 good seconds it tries the full scale once more; if that fails, it stays down.
+let govN=0,govSlow=0,govT=-1000,govBad=0,govAwful=0,govGood=0,govTries=0;
+function govDrop(k){KCAP=k;pickK();govBad=govAwful=govGood=0;govT=-300}
+function govern(dms){if(dms>250||document.hidden)return;govT+=dms;if(govT<0)return;govN++;if(dms>21)govSlow++;if(govT<500)return;
+  const awful=govT/govN>30,bad=govSlow>govN*.4,good=govSlow<=govN*.1;govT=0;govN=0;govSlow=0;
+  if(K>1){govAwful=awful?govAwful+1:0;govBad=bad?govBad+1:0;if(govAwful>=2){govDrop(1);return}if(govBad>=4){govDrop(K-1);return}}
+  if(KCAP<S&&govTries<1){govGood=good?govGood+1:0;if(govGood>=60){govTries++;govDrop(S)}}}
 function frame(ms){const raw=ms-last,dt=Math.min(.05,raw/1000||0);last=ms;if(!window.__DMfrozen){govern(raw);update(dt)}draw();requestAnimationFrame(frame)}
 // pre-build the first sizes so the first click is instant
 ['START','VERY','ABS','MEGA'].forEach(n=>sfSprite(n,{}));flopSpr({});
