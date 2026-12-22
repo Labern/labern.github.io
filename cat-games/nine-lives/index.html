@@ -2,8 +2,60 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
-<script>/* PARADOXICA build stamp */window.__BUILD="polish/nine-his-word bb110bd 2026-12-22";</script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<script>/* PARADOXICA build stamp */window.__BUILD="polish/nine-his-word 312bf86 2026-12-22";</script>
+<script>/* Be heard, v1: an iPhone in silent mode must play our music as it plays Spotify's.
+
+   iOS files a page's sound under one of two headings. "Playback" is music and is heard whatever the silent switch says.
+   "Ambient" is decoration, and silent mode mutes it. Web Audio on its own is ambient. A page of its own can ask to be
+   playback (navigator.audioSession), but a page inside a frame, as every artifact in the Claude app is, is not allowed
+   to ask, and nothing tells it so. A playing <audio> element makes the whole page playback, in a frame too. So, on the
+   first touch, ten seconds of silence begin to play, round and round, for as long as the page is in view. */
+(function () {
+  'use strict';
+  const session = navigator.audioSession;
+  const phone = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  try { if (session) session.type = 'playback'; } catch (error) { /* an older system */ }
+
+  // In a frame, an iPhone passes on a touch only where some element listens for it: listeners on the window alone hear nothing, and
+  // the controls there are dead. So the body listens too, and does nothing.
+  addEventListener('DOMContentLoaded', () => {
+    for (const kind of ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'click']) document.body.addEventListener(kind, () => {}, { passive: true });
+  });
+  if (!phone || (session && session.type === 'playback' && window.top === window)) return;
+
+  /** A WAV file of ten silent seconds, as an address. */
+  function silence() {
+    const rate = 8000, length = rate * 10, bytes = new Uint8Array(44 + length).fill(128), view = new DataView(bytes.buffer); // 128 is silence in 8 bits
+    const text = (at, word) => { for (let i = 0; i < word.length; i++) bytes[at + i] = word.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 36 + length, true); text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, 'data'); view.setUint32(40, length, true);
+    let all = '';
+    for (const byte of bytes) all += String.fromCharCode(byte);
+    return 'data:audio/wav;base64,' + btoa(all);
+  }
+
+  const quiet = document.createElement('audio');
+  quiet.loop = true;
+  quiet.preload = 'auto';
+  quiet.setAttribute('playsinline', '');
+  quiet.setAttribute('x-webkit-airplay', 'deny');
+  quiet.src = silence();
+  (window.__media = window.__media || []).push(quiet); // for tests
+
+  let touched = false;
+  function play() {
+    if (document.hidden || !quiet.paused) return;
+    const asked = quiet.play();
+    if (asked) asked.catch(() => {}); // not a touch iOS counts: the next one asks again
+  }
+  for (const kind of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(kind, () => { touched = true; play(); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) quiet.pause(); else if (touched) play(); });
+  addEventListener('pagehide', () => quiet.pause());
+  quiet.addEventListener('pause', () => { if (touched) setTimeout(play, 300); });
+})();</script>
 <script>/* PARADOXICA audio guard v3: one place decides when any sound may be heard.
 
    It loads before the game, so every AudioContext the game ever makes passes through here, including ones made
@@ -42,6 +94,8 @@
   const CHECK_AFTER_MS = [350, 1000, 2500, 5000];    // when to look again after asking a context to run
   const KEEP_CHECKING_MS = 5000;                     // and then this often while it still does not run
   const LATE_EFFECT_MS = 250;                        // an effect that would be heard later than this is dropped
+  const LIFT = 3.8;                                  // +14 dB for everything alike, 2 of them from the limiter itself. The games are mixed at about -31 LUFS, their titles at
+                                                     // -41: on a phone that is silence. This brings them to where other music is.
   const PAD_WATCH_MS = 60;                           // how often to look for a button press while muted
 
   try {
@@ -153,12 +207,12 @@
    */
   function fitShutGate(context) {
     const record = records.get(context);
-    record.mix.disconnect();
+    record.lifted.disconnect();
     if (record.gate) record.gate.disconnect();
     record.gate = NativeContext.prototype.createGain.call(context);
     record.gate.gain.value = 0;
     record.gate.connect(record.speakers);
-    record.mix.connect(record.gate);
+    record.lifted.connect(record.gate);
     record.ramp = { from: 0, to: 0, start: 0, seconds: 0 };
   }
 
@@ -268,11 +322,20 @@
     const speakers = context.destination;
     const mix = NativeContext.prototype.createGain.call(context);
     const gate = NativeContext.prototype.createGain.call(context);
-    mix.connect(gate).connect(speakers);
+    const lift = NativeContext.prototype.createGain.call(context);
+    const limiter = NativeContext.prototype.createDynamicsCompressor.call(context);    // so that no bang can crackle
+    lift.gain.value = LIFT;
+    limiter.threshold.value = -4;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    mix.connect(lift).connect(limiter).connect(gate).connect(speakers);
 
     const record = {
       speakers,
       mix,                        // what the game takes for the speakers. All its sound comes together here...
+      lifted: limiter,            // ...is made louder...
       gate,                       // ...and goes through this, so that it can be faded
       ignoresHold,
       ramp: { from: 1, to: 1, start: 0, seconds: 0 },    // the gate's last movement (see moveGate)
@@ -408,6 +471,7 @@
   // ---- background and foreground ---------------------------------------------------------------
 
   function setPageHidden(hidden, atOnce) {
+    if (pageHidden && !hidden) cameBack();
     pageHidden = hidden;
     if (hidden && atOnce) contexts.forEach((context) => silence(context, true));
     else applyToAll();
@@ -426,6 +490,7 @@
   };
   window.__audioShow = function () {
     // The shell knows best: iOS can report the app active before the page hears that it is visible again.
+    cameBack();
     shellHidden = false;
     pageHidden = false;
     applyToAll();
@@ -457,6 +522,7 @@
       pageHidden = false;
       shellHidden = false;
     }
+    if (wasHidden) cameBack();
     if (wasMuted || wasHidden) applyToAll();
 
     for (const context of contexts) {
@@ -490,13 +556,30 @@
 
   // ---- for the splash --------------------------------------------------------------------------
 
+  /**
+   * The safety net under a hold: if the splash breaks, the music is let in after a while. While nobody can see the page
+   * the splash stands still and cannot say that it is still there, so that time does not count.
+   */
+  function limitHold() {
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      if (pageHidden || shellHidden) limitHold();
+      else window.__audioGuard.release();
+    }, HOLD_LIMIT_MS);
+  }
+
+  /** Called before the page counts as seen again: a limit that is overdue must not run out before the splash's next frame. */
+  function cameBack() {
+    if (held) limitHold();
+  }
+
   window.__acs = contexts;
   window.__audioGuard = {
-    /** The game stays silent, with its clock standing still, until release(). */
+    /** The game stays silent, with its clock standing still, until release(). Asked again before HOLD_LIMIT_MS is over, it goes on. */
     hold() {
+      limitHold();
+      if (held) return;
       held = true;
-      clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => window.__audioGuard.release(), HOLD_LIMIT_MS);
       applyToAll();
     },
     release() {
@@ -4204,7 +4287,7 @@ function setLoudness(full) {
 }
 function routeOutput() {
   anal.disconnect();
-  if (meta.loud !== 'full') {
+  if (meta.loud !== 'full' || window.__audioGuard) { // packaged, the guard makes it loud enough: twice would crush it
     anal.connect(AC.destination);
     return;
   }
@@ -15700,7 +15783,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     mend();
     oneStretchEach();
     colour(v, coat, tail);
-    finish(v, coat, options.whisker || 0);
+    finish(v, coat, options.whisker || 0, options.whiskers !== false);
     clip = null;
     return pixels;
   }
@@ -15856,7 +15939,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
   }
 
   // Details that sit on top of the light: pads, claws, scars, whiskers, glasses, halo.
-  function finish(v, coat, whiskerLift) {
+  function finish(v, coat, whiskerLift, whiskers) {
     const flat = coat.flat, scars = coat.scars;
     if (v[CH.pads]) for (const leg of LEG) if (!leg.front || v[CH.pads] > 1.5) onHer(Math.round(v[leg.pawX]), Math.round(v[leg.pawY] - 0.6), flat.pad);
     // `claws` are no longer drawn: one white texel with a line round it, beside a white paw, was a speckle in front of his nose
@@ -15864,7 +15947,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     // `smear` is no longer drawn: a few see-through texels behind him read as bits that had come off (one clean silhouette)
     // whiskers
     const nx = face.noseX, ny = face.noseY, up = Math.round(whiskerLift), yaw = v[CH.yaw];
-    if (yaw < 0.4) {
+    if (whiskers && yaw < 0.4) {
       over(nx + 1, ny + 1, flat.whisker);
       over(nx + 2, ny + (scars.has('notched_whisker') ? 2 : 0) - up, flat.whisker);
       over(nx + 2, ny + 2 - up, flat.whisker);
@@ -16924,20 +17007,20 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
   const shove = pose({ hip: [8.2, 17.2, 3.2], chest: [15, 11.4, 3.6], spine: 0, flat: 1.15, head: [18.6, 6.8], tilt: -0.3, ears: 0.8, tail: -0.5,
     hf: [4.6, 26.6], hn: [6.2, 27], ff: [18.6, 14.6, -0.5], fn: [20, 13.4, -0.5] });
   const rising = pose({ hip: [8.2, 16.4, 3.2], chest: [15, 10.4, 3.6], spine: -0.15, flat: 1.15, head: [18.8, 5.8], tilt: -0.28, ears: 0.7, tail: 1.1,
-    hf: [3.6, 23.4], hn: [5, 24.6], ff: [19.6, 13.6, -0.6], fn: [21, 14.4, -0.6] });
+    hf: [7.4, 23.6], hn: [4.4, 24.6], ff: [21.8, 14.6, -0.4], fn: [19.4, 17, -0.4] });
   // Then the arms go out and the hind legs trail: the longest she is on the way up.
   const long = pose({ hip: [7.8, 15.9, 3.1], chest: [15.4, 10.6, 3.5], spine: -0.2, flat: 1.15, head: [19.6, 6.4], tilt: -0.24, ears: 0.6, tail: 1.5,
-    hf: [1.8, 21.4], hn: [3.2, 22.8], ff: [25.2, 11.8], fn: [25.4, 14.2] });
+    hf: [6.8, 22.4], hn: [2.4, 21.8], ff: [23.6, 14.4], fn: [20.8, 17.4] });
   const launch = clip({ frames: [[1, coil, { drift: 0 }], [2, shove, { drift: 0.4 }]], note: 'crouch and shove, both with the hind paws still on the roof' });
 
   const easing = pose({ hip: [8.7, 15, 3.3], chest: [15.8, 11, 3.7], spine: 0.2, flat: 0.96, head: [20, 6.4], tilt: -0.16, ears: 0.4, tail: 1.5,
-    hf: [5.6, 21], hn: [7.2, 21.6], ff: [20, 15.4, -0.5], fn: [21.2, 16.2, -0.5] });
+    hf: [9.4, 21.4, 0.4], hn: [5.6, 21.4], ff: [22.4, 16.6, -0.5], fn: [19.6, 18.4, -0.5] });
 
   // ---- coming down, shared by every set ----
   const reaching = pose({ hip: [8.8, 12.4], chest: [16.2, 13], spine: 0.3, flat: 0.95, head: [20.8, 9], tilt: 0.1, ears: 0, tail: 0.9,
-    hf: [5.2, 17.4], hn: [6.8, 18.4], ff: [19.6, 20], fn: [21, 20.8] });
+    hf: [8.6, 18.8], hn: [5.6, 18.4], ff: [21.6, 19.6], fn: [18.8, 21] });
   const dropping = pose({ hip: [9, 10.4], chest: [16, 13.6], spine: 0.2, flat: 1.15, head: [20.4, 10.6], tilt: 0.24, ears: -0.2, lid: -1, tail: 1.3,
-    hf: [4.6, 13.8], hn: [6.2, 15], ff: [19.4, 21.4], fn: [21, 22] });
+    hf: [7.6, 15.8], hn: [4.4, 14.6], ff: [21.4, 20.8], fn: [18.6, 22] });
   const plunging = pose({ hip: [10, 7.8, 3.1], chest: [15.6, 13.4, 3.6], spine: 0.1, flat: 1.15, head: [19.4, 11.8], tilt: 0.42, ears: 0.3, lid: -1, tail: 1.7,
     hf: [5.2, 8.6], hn: [6.6, 10.2], ff: [18.8, 21.6], fn: [20.4, 22.4] });
   const down = [[250, reaching], [400, dropping], [560, plunging]];
@@ -16985,14 +17068,13 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
   // to the top; what opens there is `flourish`: open, too far, settle, ripple, and shut before the ground. The animator opens it as the
   // jump runs out of lift and shuts it as the fall begins (openAbove, shutBelow in 60-animator.js). It never lengthens the jump.
 
-  // PARACHUTE: a paw at every corner and the loose fur of his belly stretched between them, hem rippling, tail up like a flag.
+  // PARACHUTE: a paw at every corner, tail up like a flag. (Flung out straight, his far legs were grey copies of the near ones: "the ghosting".)
   const sailSmall = pose({ yaw: 0.15, hip: [9.4, 13.4, 3.5], chest: [15.4, 12.6, 3.9], spine: 0.8, flat: 1.15, head: [20, 7.2], tilt: -0.1, ears: 0.1, lid: -1, tail: 1, tailCurl: 0.2,
     hf: [6, 19.2], hfRoot: [-1.4, 1], hn: [8.4, 20.2], hnRoot: [-0.4, 1.8], ff: [19.4, 18.4], ffRoot: [1.4, 1.4], fn: [20.4, 19.2], fnRoot: [1.4, 1.8] });
   const sailLow = pose({ hip: [9.2, 13.2, 3.6], chest: [15.6, 12.9, 4], head: [20.4, 7.8], tilt: 0.04, tail: 1.3 }, sailSmall);
   const sail = curve({ by: 'vy', keys: [[-345, rising], [-265, long], [-190, easing], [-60, sailSmall], [60, sailLow], ...down] });
   const parachute = [
-    moment({ after: 0, hz: 4.4, damping: 0.3, shut: [9, 0.75], add: { hf: [-6.6, -5.6], hn: [-6, -3], ff: [6.6, -4.6], fn: [4.4, -2], spine: 1.2, hipX: -0.4, chestX: 0.2, hipY: -0.6, chestY: -0.4, headY: -0.6, ears: -0.4 }, say: 'open' }),
-    moment({ after: 1, hz: 4, damping: 0.26, shut: [9, 0.8], add: { skirt: 4, skirtFan: 1.05 } }),
+    moment({ after: 0, hz: 4.4, damping: 0.3, shut: [9, 0.75], add: { hf: [-0.8, -0.4], hn: [-2, 0.4], ff: [2.4, -0.6], fn: [0.6, 0.6], spine: 1.2, hipX: -0.4, chestX: 0.2, hipY: -0.6, chestY: -0.4, headY: -0.6, ears: -0.4 }, say: 'open' }),
     moment({ after: 2, hz: 3.4, damping: 0.28, shut: [7, 0.6], add: { tail: 0.7, plume: 1.1 } }),
   ];
 
@@ -17010,8 +17092,8 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
 
   // TUCK: paws gathered, back round, tail over the top. Neat, and the nearest to today.
   const tuckIn = pose({ hip: [9.8, 13.6, 3.5], chest: [15.6, 12.2, 3.8], spine: 0.9, flat: 1.15, head: [20, 8], tilt: 0, ears: -0.2, tail: 1.3, tailCurl: 0.3,
-    hf: [11.2, 18.8, 0.6], hn: [12.8, 19.2, 0.6], ff: [18.2, 17.4, -0.6], fn: [19.8, 17.8, -0.6] });
-  const tuckOver = pose({ hip: [9.8, 12.2, 3.5], chest: [15.6, 12.8, 3.8], spine: 1.2, head: [20.2, 9.4], tilt: 0.16, tail: 1.8, tailCurl: 0.36, hf: [10.4, 17.6, 0.6], hn: [12, 18.2, 0.6], ff: [18.4, 18.4, -0.4], fn: [20, 18.8, -0.4] }, tuckIn);
+    hf: [11.4, 20.8, 0.4], hn: [7.8, 21.2, 0.4], ff: [21.4, 18.2, -0.6], fn: [18.4, 19.8, -0.6] });
+  const tuckOver = pose({ hip: [9.8, 12.2, 3.5], chest: [15.6, 12.8, 3.8], spine: 1.2, head: [20.2, 9.4], tilt: 0.16, tail: 1.8, tailCurl: 0.36, hf: [10.6, 20, 0.4], hn: [7, 20, 0.4], ff: [21.4, 19.2, -0.4], fn: [18.4, 20.6, -0.4] }, tuckIn);
   const tuck = curve({ by: 'vy', keys: [[-345, rising], [-265, long], [-190, easing], [-70, tuckIn], [60, tuckOver], ...down] });
 
   // LOAF: she folds every paw away and simply hangs there, a loaf of bread, eyes half shut. The legs come out when it is time.
@@ -17062,8 +17144,9 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     // out of a slide or a dash: long and low
     { by: 'speed', from: 235, to: 300, delta: change({ hipX: -0.9, hipR: -0.2, chestX: 0.9, headX: 1.4, headY: 0.9, hfX: -2, hfY: -1, hnX: -2, hnY: -1, ffX: 1.8, ffY: -0.6, fnX: 1.8, fnY: -0.4, earNear: 0.4, earFar: 0.4, tail: -0.3 }) },
   ];
-  for (const drawing of [launch, sail, parasolArc, tuck]) drawing.layers = layersFor(1);
-  for (const drawing of [loafArc, paddle, twist]) drawing.layers = layersFor(0.45);
+  for (const drawing of [launch, sail, parasolArc]) drawing.layers = layersFor(1);
+  for (const drawing of [tuck, loafArc, paddle, twist]) // tucked, his paws keep clear of his belly: pushed up into it they were lumps on it
+    drawing.layers = layersFor(0.45);
 
   // Turning round in the air she passes through this: arms out, belly to you, a starfish.
   const starfish = pose({ yaw: 1, hip: [13, 15, 4], chest: [13, 11.8, 4.1], flat: 1.15, head: [13, 6.6], ears: -0.2, tail: 1.5, tailCurl: 0.3,
@@ -19963,7 +20046,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
 //   CatAnim.setCat(design, scars)              when the design or her scars change
 //   CatAnim.step(sim, dt)                      once per simulation step
 //   CatAnim.draw(ctx, x, y, options)           once per picture; x, y = her feet, in logical px
-//   CatAnim.ghost(x, y) / drawGhosts(ctx, ...) afterimages
+//   CatAnim.ghost(x, y) / drawGhost(ctx, ...)  echoes, in a dash and nowhere else
 //   CatAnim.still(name)                        a cached canvas of one fixed pose, for menus and icons
 //
 // Cost: one repaint per simulation step in which she changed, into one small canvas made once. Nothing else is cached,
@@ -19972,7 +20055,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
   'use strict';
   const { GRID_W, GRID_H, FEET_COL, FEET_ROW, paint, box } = CatAnim.Painter;
   const { makeCoat, pack } = CatAnim.Coat;
-  const GHOSTS = 6, GHOST_LIFE = 0.36; // afterimages kept; s each one lives (the live value)
+  const GHOSTS = 9; // echoes kept: the original dash has eight at once
 
   let makeCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const setCanvasMaker = (maker) => { makeCanvas = maker; };
@@ -19991,7 +20074,7 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
   // An actor is one animated cat: the player, or a small one in a tutorial prompt.
   function createActor(design, scars, options = {}) {
     const actor = { anim: CatAnim.Animator.create(options), coat: null, sheet: null, white: null, whiteFresh: false, ghosts: [], nextGhost: 0,
-      options: { tail: null, eyes: null, bell: 0, bellLift: 0, skirt: null, whisker: 0 } };
+      options: { tail: null, eyes: null, bell: 0, bellLift: 0, skirt: null, whisker: 0, whiskers: true } };
     setCat(actor, design, scars);
     return actor;
   }
@@ -20001,6 +20084,12 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     actor.anim.painted = false;
   }
 
+  // His whiskers stand clear of his outline: three grey dots in the air. On a cat who sits still they are whiskers; on one who moves
+  // they are bits that have come off him, so they are drawn only while he stands.
+  function stepActor(actor, sim, dt) {
+    CatAnim.Animator.step(actor.anim, sim, dt);
+    actor.options.whiskers = !!sim.ground && Math.abs(sim.vx) < 12 && !sim.slide && !sim.dash && !sim.slam && !sim.hurt && !sim.bike && !sim.swim;
+  }
   // Paints the actor's pose into the shared pixel buffer (no canvas needed: the sheet tools use this in node).
   function paintActor(actor) {
     CatAnim.setDrawn(actor.anim.drawn);
@@ -20049,14 +20138,11 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     showFlat(g.sheet, actor.sheet.words, pack(colour));
     g.x = x; g.y = y; g.age = 0; g.flip = actor.anim.face < 0;
   }
-  function drawGhosts(actor, ctx, cameraX, strength = 0.5) {
+  /** One echo, as strong as the game says: when it is seen is the game's to know (36-cat-look.js). */
+  function drawGhost(ctx, g, cameraX, strength, light) {
     const alpha = ctx.globalAlpha, mode = ctx.globalCompositeOperation;
-    ctx.globalCompositeOperation = 'lighter';
-    // Phasing: an echo is there, gone, there again and thinner, gone. Never one long smear.
-    for (const g of actor.ghosts) if (g.age < GHOST_LIFE) {
-      const beat = (g.age / GHOST_LIFE) * 3, turn = Math.floor(beat);
-      if (!CatAnim.steady && beat - turn > 0.62) continue;
-      ctx.globalAlpha = (1 - turn * 0.3) * strength; blit(ctx, g.sheet, g.x - cameraX, g.y, g.flip); }
+    ctx.globalAlpha = alpha * strength; if (light) ctx.globalCompositeOperation = 'lighter';
+    blit(ctx, g.sheet, g.x - cameraX, g.y, g.flip);
     ctx.globalAlpha = alpha; ctx.globalCompositeOperation = mode;
   }
 
@@ -20071,16 +20157,15 @@ const y0 = onFloor ? Math.min(ay, GROUND_Y - 1) : ay, x1 = ax - Math.sin(swing) 
     newRun: (seed) => CatAnim.Animator.newRun(main().anim, seed),
     step(sim, dt) {
       const actor = main();
-      CatAnim.Animator.step(actor.anim, sim, dt);
-      if (!sim.frozen) for (const g of actor.ghosts) g.age += dt;
+      stepActor(actor, sim, dt);
     },
     draw: (ctx, x, y, options) => drawActor(main(), ctx, x, y, options),
     ghost: (x, y, colour) => dropGhost(main(), x, y, colour),
-    drawGhosts: (ctx, cameraX, strength) => drawGhosts(main(), ctx, cameraX, strength),
+    echoes: () => main().ghosts, drawGhost,
     events: () => main().anim.events,
     state: () => ({ state: main().anim.state, role: main().anim.role, drawing: main().anim.drawing, face: main().anim.face }),
-    stepActor: (actor, sim, dt) => CatAnim.Animator.step(actor.anim, sim, dt), drawActor, dropGhost,
-    dress: setCat, drawActorGhosts: drawGhosts, // for a cat that is not the player's: the one in a lesson card
+    stepActor, drawActor, dropGhost,
+    dress: setCat, // for a cat that is not the player's: the one in a lesson card
   });
 
   // Fixed pictures (icons, menus, posters), kept by coat and pose.
@@ -20293,21 +20378,168 @@ function placeLook() {
   CatAnim.setCat(DES, G.scars);
   CatAnim.reset(cat.x, cat.y, cat.face);
 }
-// His word on the dash: "not a constant series of past images, but kind of staggered, like phasing". So echoes stand apart, each a
-// whole cat with clear air to the next, and blink out one after the other (drawGhosts in the animation pack).
-const GHOST = { colours: ['#7fd4ff', '#a58bff', '#ff8be0'], strength: 0.5, apart: 40, next: 0, x: -1e9, y: 0 };
-function leaveGhost(frame) {
-  if (packLook) {
-    CatAnim.steady = calm();
-    const dx = cat.x - GHOST.x;
-    const dy = cat.y - GHOST.y;
-    if (dx * dx + dy * dy < GHOST.apart * GHOST.apart) return;
-    GHOST.x = cat.x;
-    GHOST.y = cat.y;
-    CatAnim.ghost(cat.x, cat.y, GHOST.colours[GHOST.next++ % GHOST.colours.length]);
-  }
-  else cat.ghosts.push({ x: cat.x, y: cat.y, t: 0, f: bodyFace(), fr: frame });
+// ---- WHAT A DASH LEAVES BEHIND ----
+// His words: "the ghosting effect, which should only be for dashing"; "not a constant series of past images, but kind of staggered, like
+// phasing"; "Show me variations including old version". So every effect here lives inside one dash: it starts with it, and on the step the
+// dash is over all of it is gone. Nothing else in the game may leave an echo (test/no-echo.js looks).
+//   ?dash=line in the address, BOOT.dash = 'line' while it runs, or the playtest menu.
+//
+// Echoes: a new one every `every` s or `apart` px; seen once he is `clear` px away from it, for `life` s, from `strength` down to nothing.
+// `phases`: there, gone, there again and thinner. `light`: laid over the world as light, not as fur. `most`: this many in one dash.
+const HIS_WHITE = ['#efeaf6'];
+const DASH_LOOKS = {
+  stagger: { label: 'Two echoes in his own white, one after the other', colours: HIS_WHITE, apart: 27, clear: 26, life: 0.052, strength: 0.5, most: 2 },
+  echo: { label: 'One pale echo where he left', colours: HIS_WHITE, apart: 1e9, clear: 24, life: 0.13, strength: 0.42, most: 1 },
+  line: { label: 'Three short lines', lines: true },
+  dust: { label: 'A kick of dust', dust: true },
+  none: { label: 'Nothing but the pose' },
+  original: { label: 'The original dash: a white copy every 28 ms', colours: ['#ffffff'], every: 0.028, clear: 0, life: 0.22, strength: 0.5, light: true, glow: true },
+  ribbon: { label: 'The first game: a rainbow ribbon', ribbon: true, glow: true },
+  rainbow: { label: 'Blue, violet, pink (until 22 December)', colours: ['#7fd4ff', '#a58bff', '#ff8be0'], apart: 40, clear: 0, life: 0.36, strength: 0.5, phases: true, light: true, glow: true },
+};
+const DASH_DEFAULT = 'stagger';
+let dashLook = DASH_DEFAULT;
+function chooseDash(name) {
+  if (Object.hasOwn(DASH_LOOKS, name)) dashLook = name;
+  return dashLook;
 }
+const BOOTED = window.BOOT || (window.BOOT = {});
+chooseDash(BOOTED.dash);
+Object.defineProperty(BOOTED, 'dash', { get: () => dashLook, set: chooseDash, enumerable: true, configurable: true });
+window.DASH_LOOKS = DASH_LOOKS;
+
+const RIBBON = 18; // points, one every 60th of a second
+/** What one cat's dash has left. `size`: picture px to one px of the world (a lesson card is smaller). */
+const makeDashTrace = size => ({ size, on: false, age: 0, x: 0, y: 0, face: 1, gone: 0, dirX: 1, dirY: 0, left: 0, sinceX: 0, sinceY: 0, sinceT: 0, ribbon: [], ribbonT: 0 });
+const heroTrace = makeDashTrace(1);
+const NO_ECHOES = [];
+/** Every echo of this cat, seen or not. In the first look they are places only; the pack keeps a picture of each. */
+const echoesOf = trace => (trace === heroTrace && !packLook ? cat.ghosts : trace === heroTrace ? CatAnim.echoes() : lessonActor ? lessonActor.ghosts : NO_ECHOES);
+
+function endDashTrace(trace) {
+  trace.on = false;
+  if (trace === heroTrace && cat) cat.ghosts.length = 0;
+  for (const g of trace === heroTrace ? CatAnim.echoes() : echoesOf(trace)) g.age = GONE;
+}
+const GONE = 9; // s: the age of an echo that is not there
+/** After every step of a cat. (x, y): his feet, in picture px. `kick(n)` throws dust where he stands. */
+function stepDashTrace(trace, dashing, x, y, face, dt, kick) {
+  const look = DASH_LOOKS[dashLook];
+  if (look.ribbon) keepRibbon(trace, x, y - 9 * trace.size, dt);
+  if (!dashing) {
+    if (trace.on) endDashTrace(trace);
+    return;
+  }
+  if (!trace.on) {
+    endDashTrace(trace);
+    trace.on = true;
+    trace.age = trace.gone = trace.left = 0;
+    trace.x = x;
+    trace.y = y;
+    trace.sinceX = trace.sinceT = Infinity; // the first echo is left at once
+    if (look.dust) kick(9);
+  }
+  const moved = Math.hypot(x - trace.x, y - trace.y);
+  if (moved > 0) {
+    trace.dirX = (x - trace.x) / moved;
+    trace.dirY = (y - trace.y) / moved;
+  }
+  trace.gone += moved;
+  trace.age += dt;
+  trace.x = x;
+  trace.y = y;
+  trace.face = face;
+  for (const g of echoesOf(trace)) if (g.age < GONE && Math.hypot(x - g.x, y - g.y) >= (look.clear || 0) * trace.size) g.age += dt;
+  if (look.colours) {
+    trace.sinceT += dt;
+    const far = trace.sinceX === Infinity ? Infinity : Math.hypot(x - trace.sinceX, y - trace.sinceY) / trace.size;
+    if (far >= (look.apart || Infinity) || trace.sinceT >= (look.every || Infinity)) if (!look.most || trace.left < look.most) leaveEcho(trace, look);
+  }
+}
+/** Where he has just been. Kept all the time, as the first game did, and seen only in a dash. */
+function keepRibbon(trace, x, y, dt) {
+  const { ribbon } = trace;
+  trace.ribbonT += dt;
+  if (trace.ribbonT <= 0.0166) return;
+  trace.ribbonT = 0;
+  const last = ribbon[ribbon.length - 1];
+  if (last && Math.hypot(x - last.x, y - last.y) > 40) ribbon.length = 0; // he was put somewhere else
+  if (ribbon.length >= RIBBON) ribbon.shift();
+  ribbon.push({ x, y });
+}
+function leaveEcho(trace, look) {
+  const { x, y } = trace;
+  if (trace === heroTrace && !packLook) cat.ghosts.push({ x, y, age: 0, f: trace.face });
+  else {
+    const colour = look.colours[trace.left % look.colours.length];
+    if (trace === heroTrace) CatAnim.ghost(x, y, colour);
+    else CatAnim.dropGhost(lessonActor, x, y, colour);
+  }
+  trace.left++;
+  trace.sinceX = x;
+  trace.sinceY = y;
+  trace.sinceT = 0;
+}
+/** How strong an echo is now, 0 to 1. Reduce Motion: it fades and never blinks. */
+function echoStrength(look, age) {
+  if (age <= 0 && look.clear) return 0;
+  const k = age / look.life;
+  if (!(k < 1)) return 0;
+  if (!look.phases || calm()) return look.strength * (1 - (look.most === 2 ? 0.45 : 1) * k);
+  const beat = k * 3;
+  return beat % 1 > 0.62 ? 0 : look.strength * (1 - Math.floor(beat) * 0.3);
+}
+/** Behind him. `cam`: the left edge of the picture, in picture px. */
+function drawDashTrace(trace, cam) {
+  if (!trace.on) return;
+  const look = DASH_LOOKS[dashLook];
+  if (look.colours)
+    for (const g of echoesOf(trace)) {
+      const alpha = echoStrength(look, g.age);
+      if (alpha <= 0) continue;
+      if (trace === heroTrace && !packLook) drawRunCat(DES, 'dash', g.x - cam, g.y, 2, { white: true, a: alpha, add: look.light, flip: g.f < 0 });
+      else CatAnim.drawGhost(ctx, g, cam, alpha, look.light);
+    }
+  if (look.ribbon) drawDashRibbon(trace, cam);
+  if (look.lines) drawDashLines(trace, cam);
+}
+/** The first game's: small squares of light behind him, growing towards him, their colour running. */
+function drawDashRibbon({ ribbon, size }, cam) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < ribbon.length; i++) {
+    const k = i / ribbon.length;
+    const half = 4 * k * size;
+    ctx.fillStyle = hsl(T * 400 + i * 22, 100, 60, 0.55 * k);
+    ctx.fillRect(Math.round(ribbon[i].x - cam - half), Math.round(ribbon[i].y - half), Math.ceil(half * 2), Math.ceil(half * 2));
+  }
+  ctx.restore();
+}
+const DASH_LINES = [[-9, 32, 13], [-15, 38, 18], [-21, 34, 9]]; // px: over his feet, behind the middle of him, how long
+function drawDashLines({ x, y, size, gone, dirX, dirY, age }, cam) {
+  const thick = Math.max(1, Math.round(CatAnim.drawnTexel() * 0.6));
+  ctx.save();
+  ctx.fillStyle = HIS_WHITE[0];
+  for (const [up, back, long] of DASH_LINES) {
+    const from = back + (Math.floor(age * 30) % 2) * 3;
+    ctx.globalAlpha = 0.8;
+    for (let d = 0; d < Math.min(long, gone / size - 14); d += 1) {
+      if (d > long * 0.6) ctx.globalAlpha = 0.4;
+      // up is measured across the way he goes, so that they stay behind him when he goes up or down
+      const px = x - cam - dirX * (from + d) * size - dirY * (up + 15) * size * Math.sign(dirX || 1);
+      const py = y - 15 * size - dirY * (from + d) * size + Math.abs(dirX) * (up + 15) * size;
+      ctx.fillRect(Math.round(px), Math.round(py), 1, thick);
+    }
+  }
+  ctx.restore();
+}
+/** After every step of the game, for the cat he plays. */
+const kickDust = n => {
+  for (let i = 0; i < n; i++)
+    parts.push({ x: wx() - cat.dashDir * rr(0, 14), y: cat.y - rr(0, 4), vx: -cat.dashDir * rr(30, 130), vy: -rr(8, 46), l: rr(0.16, 0.34), ml: 0.34, c: '#d8d0e6', g: 60, s: 2, w: true, a: 0.75 });
+};
+const stepHeroDash = dt => stepDashTrace(heroTrace, cat.dash > 0 && !cat.dead, cat.x, cat.y, cat.face, dt, kickDust);
+const drawHeroDash = () => cat.dash > 0 && !cat.dead && drawDashTrace(heroTrace, view.cam);
 const HOW = { alpha: 1, white: false, add: false }; // one options object, filled in for every call
 function drawPackCat(x, y, alpha, white, add) {
   HOW.alpha = alpha;
@@ -22074,7 +22306,6 @@ function startStage() {
     slam: false,
     ghosts: [],
     slides: 0, // started so far; the look counts on it
-    gT: 0,
     sq: 0,
     sqv: 0,
     landT: 0,
@@ -23281,21 +23512,6 @@ function doJump() {
       nz(0.3, 0.14, 900, 'bandpass', 0, 4000, 1.5);
       tn(520, 0.12, 'square', 0.05, 1040);
     }
-    for (let i = 0; i < 10; i++)
-      parts.push({
-        x: wx() - d * rr(4, 24),
-        y: cat.y - rr(2, 18),
-        vx: -d * rr(80, 200),
-        vy: 0,
-        l: 0.25,
-        ml: 0.25,
-        c: '#c8f4ff',
-        g: 0,
-        s: 1,
-        add: true,
-        w: true,
-        k: 'line',
-      });
     tutEvent('sj');
   } else tutEvent('jump');
   cat.vy += lift;
@@ -23615,7 +23831,6 @@ function pressDash(dx, dy, swipe) {
   cat.slide = 0;
   cat.sj = 0;
   cat.jumpHeld = false;
-  cat.gT = 0;
   cat.sq = -0.12;
   cat.preDash = Math.abs(cat.vx);
   if (AC && sfxOn) {
@@ -23740,7 +23955,6 @@ function hitWall() {
   }
   cat.vx = 0;
 }
-const ghostOver = g => !(g.t < 0.22);
 /** Whether he is sliding, noticed once a step, so that every way into and out of a slide is told. */
 function noticeSlide() {
   const sliding = cat.slide > 0 && cat.ground && !cat.dead;
@@ -23841,13 +24055,6 @@ function catStep(dt) {
     )
       cat.vx -= inX * Math.min(over, TUNING.fric * 0.6 * dt);
   }
-  if (((IN.sp && Math.abs(cat.vx) > maxRun() * 1.25) || (cat.sj && !cat.ground)) && cat.dash <= 0) {
-    cat.gT2 = (cat.gT2 || 0) - dt;
-    if (cat.gT2 <= 0) {
-      cat.gT2 = 0.045;
-      leaveGhost('dash');
-    }
-  }
   if (cat.bike) {
     M = TUNING.bikeV * (IN.r ? 1.22 : IN.l ? 0.75 : 1);
     inX = 1;
@@ -23859,11 +24066,6 @@ function catStep(dt) {
     cat.vx = cat.dashDir * dashV();
     cat.vy = cat.dashDY * dashV() * 0.8;
     if (cat.ground && cat.vy < 0) cat.ground = false;
-    cat.gT -= dt;
-    if (cat.gT <= 0) {
-      cat.gT = 0.028;
-      leaveGhost('dash');
-    }
     if (cat.dash <= 0) {
       cat.dash = 0;
       cat.vx = cat.dashDir * Math.max(cat.preDash, M * 1.55);
@@ -23944,31 +24146,6 @@ function catStep(dt) {
   // cat.face is where the player points (aims a dash or a pounce); the body is drawn from cat.hero.face
   if (inX && cat.dash <= 0 && !cat.cling) cat.face = inX;
   else if (Math.abs(cat.vx) > 20 && !cat.cling && cat.dash <= 0) cat.face = Math.sign(cat.vx);
-  for (const g of cat.ghosts) g.t += dt;
-  dropOver(cat.ghosts, ghostOver);
-  if (cat.sj || (cat.slide > 0 && cat.ground && Math.abs(cat.vx) > 200)) {
-    cat.gT -= dt;
-    if (cat.gT <= 0) {
-      cat.gT = packLook ? 0.075 : 0.045;
-      leaveGhost(heroFrame());
-    }
-  }
-  // speed lines
-  if (Math.abs(cat.vx) > M * 1.15 && nowAndThen(36, dt))
-    parts.push({
-      x: wx() - Math.sign(cat.vx) * rr(10, 30),
-      y: cat.y - rr(2, 20),
-      vx: -Math.sign(cat.vx) * rr(60, 160),
-      vy: 0,
-      l: 0.18,
-      ml: 0.18,
-      c: '#e8f4ff',
-      g: 0,
-      s: 1,
-      add: true,
-      w: true,
-      k: 'line',
-    });
   // --- move X & walls (with corner correction onto ledges) ---
   const goingX = cat.vx + ((wz && wz.cur) || 0); // a current carries him, but never through a bank
   const px = cat.x;
@@ -24157,6 +24334,7 @@ function catStep(dt) {
   heroStep(dt);
   if (packLook) stepLook(false, dt);
   else tailStep(dt);
+  stepHeroDash(dt);
   // the ribbon behind him: one point every 60th of a second, however fine the steps are
   cat.trailT = (cat.trailT || 0) + dt;
   if (cat.trailT > 0.0166) {
@@ -25908,8 +26086,7 @@ function hitBoss(B) {
   if (cat.combo > G.bestCombo) G.bestCombo = cat.combo;
   const got = addScore(400);
   txtFx(wx() + 10, cat.y - 30, '-' + dmg + '  +' + got, '#ffe14a', 0.9, 1);
-  stop(TUNING.hs.boss);
-  chroma = 0.45;
+  stop(TUNING.hs.boss); // the colours do not split: a red cat and a blue one beside him were ghosts too
   shake = 6;
   punch = 1;
   flash = 0.18;
@@ -25964,7 +26141,6 @@ function bossFalls(B) {
   B.vy = -170;
   slow(1.6, 0.25);
   stop(TUNING.hs.bossDown);
-  chroma = 0.45;
   flash = 0.4;
   sfx('roar');
   sfx('jack');
@@ -32488,27 +32664,9 @@ function drawCatRun() {
   }
   const fr = heroFrame();
   const fl = h.face < 0;
-  if (cat.trail.length > 1 && (cat.combo > 0 || cat.pounce)) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const n = cat.trail.length;
-    for (let i = 0; i < n; i++) {
-      const t = cat.trail[i];
-      const k = i / n;
-      const sz = (2 + Math.min(10, cat.combo) * 0.6 + (cat.pounce ? 2 : 0)) * k;
-      ctx.fillStyle = hsl(T * 400 + i * 22, 100, 60, 0.55 * k);
-      ctx.fillRect(Math.round(t.x - view.cam - sz), Math.round(t.y - sz), Math.ceil(sz * 2), Math.ceil(sz * 2));
-    }
-    ctx.restore();
-  }
-  if (packLook) CatAnim.drawGhosts(ctx, view.cam, GHOST.strength);
-  for (const g of cat.ghosts) {
-    const a = (1 - g.t / 0.22) * 0.5;
-    drawRunCat(DES, g.fr || 'dash', g.x - view.cam, g.y, 2, { white: true, a, add: true, flip: g.f < 0 });
-  }
+  drawHeroDash();
   if (!holdsSteady() && cat.inv > 0 && !cat.dead && cat.dash <= 0 && Math.floor(T * 16) % 2) return;
-  if (cat.combo > 0 || cat.dash > 0)
-    glow(x, y - 10, 26, cat.combo > 0 ? glowHue(T * 300) : '#ffffff', cat.combo > 0 ? 0.35 : 0.15);
+  if (cat.dash > 0 && DASH_LOOKS[dashLook].glow) glow(x, y - 10, 26, '#ffffff', 0.15);
   if (cat.bike) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -42081,9 +42239,10 @@ const lesson = {
   shown: { left: 0, right: 0, down: 0, jump: 0, dash: 0 }, // until when a key looks pressed, by the lesson's own clock
   time: 0,
   cam: 0, camY: 0, // art px of the card, over all the laps
-  ghostX: -1e9, ghostY: 0, ghostNext: 0, dustT: 0,
+  dustT: 0,
 };
 let lessonActor = null;
+const lessonTrace = makeDashTrace(LESSON_ZOOM);
 const LESSON_SIM = {
   x: 0, y: 0, vx: 0, vy: 0, ground: true, face: 1, inX: 0, inY: 0, slide: false, slides: 0, cling: 0, pounce: false, dash: false,
   slam: false, hurt: false, swim: false, bike: false, frozen: false, slope: 0, pivot: false, near: false,
@@ -42101,7 +42260,6 @@ function openLesson(k) {
   lesson.clock = T;
   lesson.time = lesson.lap = lesson.cue = lesson.freeze = lesson.presses = lesson.carried = 0;
   lesson.gone = -1;
-  lesson.ghostX = -1e9;
   lesson.lapPx = scene.lap ? Math.round(scene.lap * LESSON_ZOOM) : 0;
   lesson.fallPx = Math.round((scene.fall || 0) * LESSON_ZOOM);
   for (const key in lesson.hands) lesson.hands[key] = false;
@@ -42126,7 +42284,7 @@ function openLesson(k) {
   lesson.camY = -LESSON_VIEW.floor;
   dressLessonCat();
   CatAnim.Animator.reset(lessonActor.anim, c.x, c.y, 1);
-  for (const ghost of lessonActor.ghosts) ghost.age = 9;
+  endDashTrace(lessonTrace);
   paintLessonSet(scene);
   clearLessonBits();
   if (lesson.calm) for (let i = 0; i < 1500 && !scene.still(c); i++) stepLesson(STEP_S);
@@ -42562,7 +42720,6 @@ function meetLessonThings(c, dt) {
       lessonDust(c, 1);
     }
   }
-  if (c.dash > 0 || (c.sj && !c.ground)) leaveLessonGhost(c);
 }
 /** 0 to 1: how flat the bar over him makes him. From a little before its edge until all of him is out again. */
 function lessonLow(c) {
@@ -42602,15 +42759,7 @@ function showLessonCat(c, dt) {
   s.x -= lesson.carried;
   CatAnim.stepActor(lessonActor, s, dt);
   s.x = x;
-  for (const ghost of lessonActor.ghosts) ghost.age += dt;
-}
-function leaveLessonGhost(c) {
-  const x = LESSON_SIM.x;
-  const y = LESSON_SIM.y;
-  if (Math.hypot(x - lesson.ghostX, y - lesson.ghostY) < GHOST.apart) return;
-  lesson.ghostX = x;
-  lesson.ghostY = y;
-  CatAnim.dropGhost(lessonActor, x * LESSON_ZOOM, y * LESSON_ZOOM, GHOST.colours[lesson.ghostNext++ % GHOST.colours.length]);
+  stepDashTrace(lessonTrace, s.dash, x * LESSON_ZOOM, s.y * LESSON_ZOOM, s.face, dt, n => lessonDust(c, n));
 }
 /** The height of what he will come down on: the roof under him, or over a gap the next one ahead that is not above him. */
 function lessonLandingUnder(c) {
@@ -43211,9 +43360,7 @@ function drawLesson(k, x0, y0) {
   }
   const mine = CatAnim.drawnTexel;
   CatAnim.drawnTexel = lessonTexel; // one art pixel to one of his, for as long as this takes
-  CatAnim.steady = calm();
-  if (!calm()) CatAnim.drawActorGhosts(lessonActor, ctx, cam, GHOST.strength);
-  drawLessonSpeed(c, catX - cam, catY);
+  if (!calm()) drawDashTrace(lessonTrace, cam);
   drawLessonBits(cam, false); // behind him: splinters on a white coat look like dirt
   drawLessonMark(cam);
   if (scene.bike) drawLessonBike(catX - cam, catY);
@@ -43313,17 +43460,6 @@ function drawLessonBar(bar, x, y) {
   const wide = lessonPx(bar[1]) + 2 - left;
   const high = LESSON_SKY + lessonPx(bar[2]) + 1;
   if (x + left < LESSON_VIEW.w && x + left + wide > 0) ctx.drawImage(lessonStrip, left, 0, wide, high, x + left, y - LESSON_SKY, wide, high);
-}
-/** The lines he leaves in the air when a slide throws him, or a dash. */
-function drawLessonSpeed(c, x, y) {
-  if (calm() || !((c.sj && !c.ground) || c.dash > 0)) return;
-  ctx.fillStyle = '#c8f4ff';
-  ctx.globalAlpha = 0.7;
-  for (let i = 0; i < 4; i++) {
-    const back = 14 + ((i * 7 + Math.floor(lesson.time * 60) * 3) % 17);
-    ctx.fillRect(c.face > 0 ? x - back - 8 : x + back, y - 3 - i * 4, 8, 1);
-  }
-  ctx.globalAlpha = 1;
 }
 // half the width of a wheel's rows, from its middle outwards; and where its spoke points
 const WHEEL_OUTER = [4, 4, 3, 3, 1];
@@ -44208,6 +44344,7 @@ if (PLAYX) {
     () => (packLook ? 'pack' : 'first'),
     look => chooseLook('cat', look),
   );
+  PLAYX.select('Dash effect', Object.keys(DASH_LOOKS), () => dashLook, chooseDash);
   PLAYX.select('Dying', DYING_STYLES, () => dyingStyle, chooseDying);
   for (const { slot, options } of CatAnim.choices().filter(choice => choice.slot !== 'death')) // his death is chosen above
     PLAYX.select(
@@ -44488,6 +44625,10 @@ window.__NL = {
   padStep,
   WAIT,
   CatAnim,
+  chooseDash,
+  DASH_LOOKS,
+  heroTrace,
+  lessonTrace,
   get packLook() {
     return packLook;
   },
@@ -45198,6 +45339,7 @@ window.PARADOXICA_FLOOR = (function () {
   const SOUND_WAIT_NATIVE_MS = 1000;          // the app shell always allows sound; a cold phone needs a moment
   const SOUND_WAIT_WEB_MS = 400;              // a browser may be refusing sound until a tap
   const TOUCH_WAIT_MS = 12000;                // on the web it asks for one touch, so that the logo is heard; then it goes on alone
+  const HOLD_AGAIN_MS = 1000;                 // how often the guard is told that the splash is still here (its own limit is 8 s)
   const LONGEST_FRAME_MS = 50;                // a stall while the game loads counts as no more than this
 
   const LOGO_LUFS = Number('-32');  // the loudness the logo is played at
@@ -45334,6 +45476,7 @@ window.PARADOXICA_FLOOR = (function () {
     let tmLeft = 0, tmTop = 0;    // where the TM goes: after the X, level with the top of the capitals
     let imageReady = false;
     let lastFrameAt = null;
+    let heldAt = 0;               // when the guard was last told to keep the music waiting
     let waitedMs = 0;             // how long the black first frame has waited for the sound to start
     let clockStart = null;        // when the animation's clock began
     let asksForTouch = false;     // the browser refuses sound until somebody touches the page
@@ -45716,6 +45859,12 @@ window.PARADOXICA_FLOOR = (function () {
       const frameMs = lastFrameAt === null ? 0 : now - lastFrameAt;
       waitedMs += Math.min(LONGEST_FRAME_MS, frameMs);
       lastFrameAt = now;
+      // The guard lets the music in by itself after a while. This can take longer, above all while it waits for a first
+      // touch, so it says that it is still here. Otherwise that touch would start the music under the logo.
+      if (withSound && !leaving && now - heldAt > HOLD_AGAIN_MS) {
+        heldAt = now;
+        guard.hold();
+      }
       if (clockStart === null) {
         if (!soundSettled()) {
           draw(0);
@@ -45726,11 +45875,7 @@ window.PARADOXICA_FLOOR = (function () {
         clockStart = now;
       }
       const t = followSound((now - clockStart) / 1000, now, frameMs);
-      if (!leaving) {
-        scheduleSound(t, now);
-        // The guard lets the music in by itself after a while. This splash is long, so it says that it is still here.
-        if (isLight && withSound && Math.floor(t) > Math.floor(lastT)) guard.hold();
-      }
+      if (!leaving) scheduleSound(t, now);
       lastT = t;
       draw(t);
       if (t > holdUntil && !leaving) {
