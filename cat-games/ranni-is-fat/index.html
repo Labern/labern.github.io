@@ -2,19 +2,343 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* PARADOXICA audio guard: suspend all WebAudio cleanly when the app closes/backgrounds (no noise) */
-(function(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const L=[];window.__acs=L;
-function P(a){const c=a!==undefined?new AC(a):new AC();L.push(c);return c}
-P.prototype=AC.prototype;try{Object.setPrototypeOf(P,AC)}catch(e){}
-window.AudioContext=P;if(window.webkitAudioContext)window.webkitAudioContext=P;
-let off=false;
-window.__audioHide=function(){if(off)return;off=true;for(const c of L){c.__was=c.state==='running';try{c.suspend()}catch(e){}}};
-window.__audioShow=function(){if(!off)return;off=false;for(const c of L){if(c.__was)try{c.resume()}catch(e){}}};
-document.addEventListener('visibilitychange',()=>document.hidden?__audioHide():__audioShow());
-addEventListener('pagehide',()=>__audioHide());addEventListener('pageshow',()=>{if(!document.hidden)__audioShow()});
-})();</script>
+<script>/* PARADOXICA build stamp */window.__BUILD="main f3a6879 2026-12-22";</script>
+<script>/* PARADOXICA audio guard v2: one place decides when any sound may be heard.
 
+   It loads before the game, so every AudioContext the game ever makes passes through here, including ones made
+   later. A context runs only while none of these reasons for silence is true:
+
+     page hidden    the tab or app is in the background, or the page is being put away
+     shell hidden   the native app called __audioHide() (it calls __audioShow() when it is active again)
+     muted          BOOT.muted: silent until the first real touch, click, key or controller button
+     held           the splash is playing the logo sound, and the game's music waits for it
+
+   A silenced context is suspended, so its clock stands still: music that was waiting starts from its first note,
+   and music that was interrupted goes on from where it stopped. Every stop and start is faded, so nothing clicks.
+
+   window.__audioHide(), window.__audioShow()   called by the iOS and Android shells
+   window.__audioCheck()                        for a shell to call after a route change or an interruption
+   window.__audioGuard                          { hold, release, createOwnContext, check, isSilenced } (the splash)
+   window.__acs                                 the live contexts (for tests)
+*/
+(function () {
+  'use strict';
+
+  const FADE_OUT_SECONDS = 0.015;
+  const FADE_IN_SECONDS = 0.03;
+  const SUSPEND_AFTER_MS = 40;                       // long enough for the fade-out to have been heard
+  const HOLD_LIMIT_MS = 8000;                        // the music starts anyway if the splash never lets go
+  const CHECK_AFTER_MS = [350, 1000, 2500, 5000];    // when to look again after asking a context to run
+  const PAD_WATCH_MS = 60;                           // how often to look for a button press while muted
+
+  try {
+    // iPhone: play like a music app does, so the silent switch does not mute the game.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (error) { /* older system: nothing to set */ }
+
+  const NativeContext = window.AudioContext || window.webkitAudioContext;
+  if (!NativeContext) return;
+
+  const contexts = [];
+  const records = new WeakMap();    // context -> what we know about it (see watch)
+
+  let pageHidden = document.hidden;
+  let shellHidden = false;
+  let held = false;
+  let holdTimer = 0;
+  let hadRealInput = false;
+
+  // ---- launch options --------------------------------------------------------------------------
+
+  /** BOOT wins, then the native shell's launch arguments, then the address. BOOT loads after this script. */
+  function launchOption(name) {
+    for (const source of [window.BOOT, window.__LAUNCH]) {
+      if (source && source[name] !== undefined && source[name] !== null) return source[name];
+    }
+    const value = new URLSearchParams(location.search).get(name);
+    return value === null ? undefined : value;
+  }
+
+  function isMuted() {
+    if (hadRealInput) return false;
+    const value = launchOption('muted');
+    return value !== undefined && value !== false && !['0', 'false', 'off', 'no'].includes(String(value));
+  }
+
+  // ---- the decision ----------------------------------------------------------------------------
+
+  function isSilenced(context) {
+    const record = records.get(context);
+    if (pageHidden || shellHidden || isMuted()) return true;
+    return held && !(record && record.ignoresHold);
+  }
+
+  function shouldRun(context) {
+    return records.get(context).gameWantsSound && !isSilenced(context);
+  }
+
+  /** Make every context match the decision. Called whenever a reason for silence comes or goes. */
+  function applyToAll() {
+    for (const context of contexts) {
+      if (isSilenced(context)) silence(context);
+      else if (shouldRun(context)) sound(context);
+    }
+  }
+
+  // ---- fading, suspending and resuming ---------------------------------------------------------
+
+  /** A promise nobody waits for must not turn into an error in the console. */
+  function quietly(action) {
+    try {
+      const promise = action();
+      if (promise && promise.catch) promise.catch(() => {});
+    } catch (error) { /* the context was closed, or the system refused: the next check tries again */ }
+  }
+
+  function fadeGate(context, target, seconds) {
+    const gain = records.get(context).gate.gain;
+    const now = context.currentTime;
+    const current = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(current, now);
+    gain.linearRampToValueAtTime(target, now + seconds);
+  }
+
+  function silence(context, atOnce) {
+    const record = records.get(context);
+    clearTimeout(record.checkTimer);
+    if (!record.silent) {
+      record.silent = true;
+      fadeGate(context, 0, FADE_OUT_SECONDS);
+    }
+    clearTimeout(record.suspendTimer);
+    const suspend = () => {
+      if (isSilenced(context) && context.state !== 'closed') quietly(() => record.suspend());
+    };
+    if (atOnce || context.state !== 'running') suspend();
+    else record.suspendTimer = setTimeout(suspend, SUSPEND_AFTER_MS);
+  }
+
+  function sound(context) {
+    const record = records.get(context);
+    clearTimeout(record.suspendTimer);
+    if (record.silent) {
+      record.silent = false;
+      fadeGate(context, 1, FADE_IN_SECONDS);
+    }
+    quietly(() => record.resume());
+    if (record.hasRun) checkSoon(context, 0);
+  }
+
+  /**
+   * After a call, Siri, or headphones or a controller connecting, a phone can leave a context 'interrupted', or
+   * claim that it is 'running' while its clock stands still. Look a little later, and start it again if so.
+   */
+  function checkSoon(context, attempt) {
+    const record = records.get(context);
+    clearTimeout(record.checkTimer);
+    if (attempt >= CHECK_AFTER_MS.length) return;    // the next touch, key or return to the app tries again
+    const clockBefore = context.currentTime;
+    record.checkTimer = setTimeout(() => {
+      if (context.state === 'closed' || !shouldRun(context)) return;
+      const clockMoves = context.currentTime > clockBefore;
+      if (context.state === 'running' && clockMoves) return;
+      // resume() does nothing to a context that believes it is running, so that one is suspended first.
+      if (context.state === 'running') quietly(() => record.suspend());
+      quietly(() => record.resume());
+      checkSoon(context, attempt + 1);
+    }, CHECK_AFTER_MS[attempt]);
+  }
+
+  /** Look at every context that has been heard before and ought to be heard now. */
+  function check() {
+    for (const context of contexts) {
+      if (records.get(context).hasRun && shouldRun(context)) sound(context);
+    }
+  }
+
+  // ---- taking charge of a context when it is made ----------------------------------------------
+
+  function watch(context, ignoresHold) {
+    const gate = NativeContext.prototype.createGain.call(context);
+    gate.connect(context.destination);
+
+    const record = {
+      gate,                       // all of this context's sound goes through here, so that it can be faded
+      ignoresHold,
+      silent: false,              // the gate is shut, or is shutting
+      gameWantsSound: true,       // false after the game itself calls suspend()
+      hasRun: false,              // false until a browser that waits for a first touch has let it start
+      suspendTimer: 0,
+      checkTimer: 0,
+      suspend: context.suspend.bind(context),
+      resume: context.resume.bind(context),
+      waiting: null,              // the promise given to a game that calls resume() while silenced
+      tellWaiting: null,
+    };
+    records.set(context, record);
+    contexts.push(context);
+
+    // The game connects to "the speakers" as usual and gets the gate.
+    Object.defineProperty(context, 'destination', { get: () => gate, configurable: true });
+
+    context.suspend = function () {
+      record.gameWantsSound = false;
+      return record.suspend();
+    };
+
+    context.resume = function () {
+      record.gameWantsSound = true;
+      if (!isSilenced(context)) {
+        if (record.silent) sound(context);
+        return record.resume();
+      }
+      // As in a browser that is waiting for a first touch: the promise is kept when sound really starts.
+      if (!record.waiting) record.waiting = new Promise((resolve) => { record.tellWaiting = resolve; });
+      return record.waiting;
+    };
+
+    context.addEventListener('statechange', () => {
+      if (context.state === 'closed') {
+        clearTimeout(record.suspendTimer);
+        clearTimeout(record.checkTimer);
+        const index = contexts.indexOf(context);
+        if (index >= 0) contexts.splice(index, 1);
+      } else if (context.state === 'running') {
+        record.hasRun = true;
+        if (isSilenced(context)) {
+          silence(context);
+        } else if (record.waiting) {
+          record.tellWaiting();
+          record.waiting = null;
+        }
+      } else if (record.hasRun && shouldRun(context)) {
+        checkSoon(context, 0);    // the system stopped it, not us
+      }
+    });
+
+    if (context.state === 'running') record.hasRun = true;
+    if (isSilenced(context)) {
+      record.silent = true;
+      gate.gain.value = 0;
+      quietly(() => record.suspend());
+    }
+    return context;
+  }
+
+  function GuardedAudioContext(options) {
+    return watch(options === undefined ? new NativeContext() : new NativeContext(options), false);
+  }
+  GuardedAudioContext.prototype = NativeContext.prototype;    // so that instanceof still works
+  Object.setPrototypeOf(GuardedAudioContext, NativeContext);
+  window.AudioContext = GuardedAudioContext;
+  if (window.webkitAudioContext) window.webkitAudioContext = GuardedAudioContext;
+
+  // ---- background and foreground ---------------------------------------------------------------
+
+  function setPageHidden(hidden, atOnce) {
+    pageHidden = hidden;
+    if (hidden && atOnce) contexts.forEach((context) => silence(context, true));
+    else applyToAll();
+  }
+
+  document.addEventListener('visibilitychange', () => setPageHidden(document.hidden));
+  // The page may be frozen as soon as these return, so there is no time for a fade.
+  window.addEventListener('pagehide', () => setPageHidden(true, true));
+  document.addEventListener('freeze', () => setPageHidden(true, true));
+  window.addEventListener('pageshow', () => setPageHidden(document.hidden));
+  document.addEventListener('resume', () => setPageHidden(document.hidden));
+
+  window.__audioHide = function () {
+    shellHidden = true;
+    applyToAll();
+  };
+  window.__audioShow = function () {
+    // The shell knows best: iOS can report the app active before the page hears that it is visible again.
+    shellHidden = false;
+    pageHidden = false;
+    applyToAll();
+  };
+
+  // ---- interruptions and route changes ---------------------------------------------------------
+
+  window.__audioCheck = check;
+  window.addEventListener('focus', check);
+  window.addEventListener('gamepadconnected', check);
+  window.addEventListener('gamepaddisconnected', check);
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', check);
+  }
+  if (navigator.audioSession && navigator.audioSession.addEventListener) {
+    navigator.audioSession.addEventListener('statechange', check);
+  }
+
+  // ---- the first real input --------------------------------------------------------------------
+
+  function onRealInput() {
+    const wasMuted = isMuted();
+    hadRealInput = true;
+    // Somebody is touching the page, so it is in front of them, whatever we were last told.
+    const wasHidden = pageHidden || shellHidden;
+    if (!document.hidden) {
+      pageHidden = false;
+      shellHidden = false;
+    }
+    if (wasMuted || wasHidden) applyToAll();
+
+    for (const context of contexts) {
+      if (context.state === 'running' || !records.get(context).gameWantsSound) continue;
+      const record = records.get(context);
+      if (!isSilenced(context)) {
+        sound(context);
+      } else if (!record.hasRun) {
+        // Held by the splash. A browser only lifts its autoplay lock during a touch or a key press, so ask now
+        // and take it back at once. The gate is shut, so nothing is heard.
+        quietly(() => record.resume());
+        quietly(() => record.suspend());
+      }
+    }
+  }
+
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(type, (event) => { if (event.isTrusted) onRealInput(); }, { capture: true, passive: true });
+  }
+
+  /** A controller sends no events, so while muted its buttons are watched. The watching stops at the first press. */
+  function watchPads() {
+    if (!isMuted()) return;
+    const timer = setInterval(() => {
+      const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+      if (pads.some((pad) => pad && pad.buttons.some((button) => button.pressed))) onRealInput();
+      if (!isMuted()) clearInterval(timer);
+    }, PAD_WATCH_MS);
+  }
+  watchPads();
+
+  // ---- for the splash --------------------------------------------------------------------------
+
+  window.__acs = contexts;
+  window.__audioGuard = {
+    /** The game stays silent, with its clock standing still, until release(). */
+    hold() {
+      held = true;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => window.__audioGuard.release(), HOLD_LIMIT_MS);
+      applyToAll();
+    },
+    release() {
+      clearTimeout(holdTimer);
+      if (!held) return;
+      held = false;
+      applyToAll();
+    },
+    /** A context that plays during a hold. It still goes quiet when hidden or muted. */
+    createOwnContext: () => watch(new NativeContext(), true),
+    check,
+    isSilenced,
+  };
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="RANNI IS FAT"><meta name="application-name" content="RANNI IS FAT"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
 
@@ -1634,30 +1958,1266 @@ window.__DM={get K(){return K},get S(){return S},get art(){return {worker:!!ART.
     tm('bg',()=>sc.bg());tm('ranni',()=>drawRanni());tm('fg',()=>sc.fg());tm('vig',()=>C.drawImage(dreamVig,0,0));tm('crt',()=>crtLite());tm('ui',()=>{drawFoodBubble();drawTop();drawDiet();drawCaption()});tm('parts',()=>drawParticles());return t},
   jump(i){ST.phase='dream';ST.step=i;RN.step=i;setScene(i);if(LAD[i].scene==='room')roomDamage(i);ST.cap={i,t0:T};ST.busy=false;SEQ=null}};
 </script>
-<script>/* PARADOXICA splash v2: the company mark (★★★★★ × PARADOX), pixelated, white on black */
-(function(){
-if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-const SVG="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"420 488 1080 112\" fill=\"#fff\" role=\"img\" aria-label=\"\u2605\u2605\u2605\u2605\u2605 \u00d7 PARADOX\"><defs><path id=\"font_2_722\" d=\"M.5 .8593445 .3829956 .49899293H.01399231L.31098939 .2757721 .19699097-.078567508 .5 .14064026 .8019867-.078567508 .68899539 .2757721 .9850006 .49899293H.6159973L.5 .8593445Z\"/><path id=\"font_4_1\" d=\"M.07998657 .13085938 .23399353 .28585816 .3880005 .13085938 .43598939 .17884827 .28199769 .33285523 .43598939 .48684693 .3880005 .5348511 .23399353 .3798523 .07998657 .5348511 .032989503 .48684693 .18699646 .33285523 .032989503 .17884827 .07998657 .13085938Z\"/><path id=\"font_6_8\" d=\"M.04899597 0H.24398804V.0019989014C.21099854 .0640564 .20399475 .098098758 .20399475 .18118286V.30030824H.269989C.46499635 .30030824 .56799319 .3973236 .56799319 .530365 .56799319 .63739016 .5029907 .7324219 .2849884 .7324219H.04899597V.7304077C.08099365 .66841128 .08898926 .6343994 .08898926 .55137637V.18118286C.08898926 .099090579 .08099365 .0640564 .04899597 .0019989014V0M.2679901 .7124176C.36999513 .7124176 .45199586 .6734009 .45199586 .5283661 .45199586 .42134095 .39898683 .3203125 .2659912 .3203125H.20399475V.7104187C.23599243 .7124176 .2539978 .7124176 .2679901 .7124176Z\"/><path id=\"font_6_26\" d=\"M.3789978 .29589845H.1599884L.269989 .5851135 .3789978 .29589845M.1329956 .0019989014C.11199951 .034973146 .085998538 .10295105 .1309967 .21990967L.1519928 .27589417H.3869934L.42799378 .16792298C.45599366 .09396362 .45599366 .030975342 .43899537 .0019989014V0H.6380005V.0019989014C.6029968 .037979127 .5799866 .07595825 .5469971 .16293335L.32798768 .7402344H.30799867L.09298706 .17393494C.06399536 .096954349 .04598999 .051971437-.0020141602 .0019989014V0H.1329956V.0019989014Z\"/><path id=\"font_6_9\" d=\"M.28199769 .7124176C.4039917 .7124176 .43998719 .64933779 .43998719 .5582428 .43998719 .46012879 .4079895 .37304688 .28199769 .37304688H.20399475V.7114105C.24299622 .7124176 .2689972 .7124176 .28199769 .7124176M.04899597 0H.24398804V.0019989014C.21099854 .06399536 .20399475 .0980072 .20399475 .18101502V.3530426H.29100038L.47099305 0H.6469879V.0069885256C.59498599 .032989503 .57398989 .054992677 .5309906 .13900757L.4119873 .3720398C.5119934 .404068 .5569916 .4741516 .5569916 .5572357 .5569916 .6623535 .4850006 .7324219 .3039856 .7324219H.04899597V.7304077C.08099365 .6683655 .08898926 .6343231 .08898926 .551239V.18101502C.08898926 .09899902 .08099365 .06399536 .04899597 .0019989014V0Z\"/><path id=\"font_6_3\" d=\"M.04899597 0H.32299806C.57899478 0 .72299197 .13204956 .72299197 .36915589 .72299197 .6062622 .57199099 .7363281 .32299806 .7363281 .19099427 .7363281 .17399597 .73231509 .04899597 .73231509V.73031619C.08099365 .67729189 .08898926 .6482849 .08898926 .5782471V.15405274C.08898926 .08403015 .08099365 .055007936 .04899597 .0019989014V0M.31399537 .71632388C.5029907 .71632388 .59599307 .6022644 .59599307 .35514833 .59599307 .13804627 .519989 .024993897 .31498719 .019989014L.20399475 .016998291V.71632388H.31399537Z\"/><path id=\"font_6_7\" d=\"M.4059906-.0146484379C.59399417-.0146484379 .7839966 .1532898 .7839966 .36520387 .7839966 .5771179 .59399417 .7470703 .4059906 .7470703 .21798706 .7470703 .02999878 .5771179 .02999878 .36520387 .02999878 .1532898 .21798706-.0146484379 .4059906-.0146484379M.4059906 .005340576C.23399353 .005340576 .15699768 .1592865 .15699768 .36520387 .15699768 .5711212 .23399353 .72706606 .4059906 .72706606 .57899478 .72706606 .6569977 .5711212 .6569977 .36520387 .6569977 .15827942 .57899478 .005340576 .4059906 .005340576Z\"/><path id=\"font_6_11\" d=\"M.17799378 .0019989014C.1599884 .053024293 .13999939 .095047 .19898987 .18009949L.30999757 .34118653 .43598939 .13206482C.46699525 .08003235 .47200013 .023010254 .45298768 .0019989014V0H.6859894V.0019989014C.6380005 .03100586 .60598757 .074035648 .5669861 .1390686L.3929901 .426239 .49899293 .57533267C.5469971 .6433716 .59199526 .6893921 .6559906 .730423V.7324219H.48599244V.730423C.5119934 .6793823 .5119934 .6333618 .45498658 .5523071L.3809967 .44625855 .28799439 .6003418C.25698854 .65237429 .2519989 .7094116 .2709961 .730423V.7324219H.037994386V.730423C.085998538 .70140078 .11898804 .65737918 .15699768 .5943451L.29699708 .36120606 .15499878 .15708924C.10598755 .08703613 .067993167 .043014528 .0079956059 .0019989014V0H.17799378V.0019989014Z\"/></defs><g class=\"m-stars\"><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,430.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,530.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,630.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,730.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,830.85,584.9999)\"/></g><g class=\"m-x\"><use href=\"#font_4_1\" transform=\"matrix(100,0,0,-100,957.35,584.9999)\"/></g><g class=\"m-word\"><use href=\"#font_6_8\" transform=\"matrix(100,0,0,-100,1027.95,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1078.75,584.9999)\"/><use href=\"#font_6_9\" transform=\"matrix(100,0,0,-100,1142.35,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1205.95,584.9999)\"/><use href=\"#font_6_3\" transform=\"matrix(100,0,0,-100,1269.5499,584.9999)\"/><use href=\"#font_6_7\" transform=\"matrix(100,0,0,-100,1344.85,584.9999)\"/><use href=\"#font_6_11\" transform=\"matrix(100,0,0,-100,1419.75,584.9999)\"/></g></svg>";
-const cv=document.createElement('canvas');cv.setAttribute('aria-label','Paradoxica');
-cv.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:2147483647;background:#000;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;transition:opacity .4s';
-const x=cv.getContext('2d');let LW=0,LH=0,px=null,lw=0,lh=0,t0=0,gone=false,fade=0,ok=false;const IMG=new Image();
-function size(){const k=Math.max(2,Math.floor(Math.min(innerWidth/220,innerHeight/124)));LW=Math.ceil(innerWidth/k);LH=Math.ceil(innerHeight/k);cv.width=LW;cv.height=LH;x.imageSmoothingEnabled=false;if(ok)raster()}
-// rasterise the mark into a hard 1-bit pixel grid; group: 0-4 stars, 5 the ×, 6 the word
-function raster(){lw=Math.min(180,Math.floor(LW*.82));lh=Math.max(8,Math.round(lw*112/1080));const o=document.createElement('canvas');o.width=lw;o.height=lh;const c=o.getContext('2d');c.drawImage(IMG,0,0,lw,lh);
-  let d;try{d=c.getImageData(0,0,lw,lh).data}catch(e){px=null;return}
-  px=[];for(let y=0;y<lh;y++)for(let X=0;X<lw;X++)if(d[(y*lw+X)*4+3]>100){const fx=X/lw*1080;const g=fx<525?Math.max(0,Math.min(4,Math.floor((fx-8)/100))):fx<600?5:6;px.push([X,y,g,Math.random()])}}
-function frame(now){if(gone)return;if(!t0)t0=now;const t=(now-t0)/1000;x.fillStyle='#000';x.fillRect(0,0,LW,LH);
-  const ox=Math.round((LW-lw)/2),oy=Math.round((LH-lh)/2);x.fillStyle='#fff';
-  if(px){for(const p of px){const g=p[2],a=g<5?.35+g*.17:g===5?1.25:1.42+p[3]*.5;if(t<a)continue;x.fillRect(ox+p[0],oy+p[1]-(g<6&&t<a+.07?1:0),1,1)}}
-  else{x.globalAlpha=Math.min(1,t);x.drawImage(IMG,ox,oy,lw,lh);x.globalAlpha=1}
-  if(t>2.8)out();requestAnimationFrame(frame)}
-function out(){if(fade)return;fade=1;cv.style.opacity='0';setTimeout(()=>{gone=true;cv.remove();dispatchEvent(new Event('paradoxica:done'))},420)}
-cv.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();out()},{passive:false});
-addEventListener('keydown',e=>{if(!gone){e.stopImmediatePropagation();e.preventDefault();out()}},{capture:true});
-function start(){size();document.body.appendChild(cv);addEventListener('resize',size);
-  IMG.onload=()=>{ok=true;raster();requestAnimationFrame(frame)};IMG.onerror=()=>out();setTimeout(()=>{if(!ok)out()},2500);
-  IMG.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(SVG)}
-if(document.body)start();else addEventListener('DOMContentLoaded',start);
+<script>/* PARADOXICA splash v5: the company mark (★★★★★ × PARADOX™), pixelated, white on black, with its sound.
+
+   The one Labern chose on 2026-12-22: sound 46, "The floor drops". A line of light draws the mark while the chord
+   blooms; it fills in as the bass falls; a sparkle becomes the TM; an iris closes on the ×.
+
+   A template: shared/make_app.py fills in the logo sound (shared/logo-sound/floor-drops.js, and logo-sound.js for the older ones), the mark
+   (shared/brand/paradox-logo.svg) and how loud the logo plays, and puts the result before </body>.
+
+   Launch options (from BOOT, the native shell, or the address):
+     logo=46         the chosen sound (the default). logo=1..5: the older ones, with their picture. logo=0: no logo sound, and the game's music starts with the logo (as before v3)
+     splash=light    the chosen picture (the default). splash=mark: the one before it, v4, with its sparkle
+     splash=stars    the stars fall and land one by one. splash=0: no splash at all
+     sparkle=0       no sparkle: the TM simply appears
+     muted           silent until the first real input
+   A tap, a key or any controller button skips it. When it has gone it fires the event 'paradoxica:done'.
+*/
+/*
+ * The PARADOXICA logo sound: five candidates, all synthesised here from oscillators and noise.
+ *
+ * Every candidate is played on the same six moments, which are the moments the splash draws the mark:
+ * five stars, then the small multiplication sign, then the word PARADOX. So any candidate fits the
+ * animation, and it is the same sound in every game.
+ *
+ * Every random number is seeded: a candidate renders the same way each time it plays.
+ *
+ * Use:   const playing = PARADOXICA_LOGO.play(context, destination, startTime, 1);
+ *        playing.stop(0.09);            // fade out early, for example when the splash is skipped
+ *
+ * shared/make_app.py puts this file inside the splash; shared/logo-sound/build.py puts it in the
+ * audition page. Those two copies are generated: change the sound here only.
+ */
+window.PARADOXICA_LOGO = (function () {
+  'use strict';
+
+  // ---- the six moments, in seconds from the first star -------------------------------------------
+  const STAR = [0, 0.17, 0.34, 0.51, 0.68];
+  const CROSS = 0.9;
+  const WORD = 1.07;
+
+  const LENGTH = 2.4;       // every candidate is exactly silent from here on
+  const FADE_FROM = 1.95;   // the last ringing is eased to nothing between here and LENGTH
+
+  // ---- small helpers -----------------------------------------------------------------------------
+
+  const SEMITONE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+
+  /** 'A4' -> 440 (hertz). */
+  function hertz(note) {
+    const [, name, octave] = /^([A-G]#?)(\d)$/.exec(note);
+    const midi = SEMITONE[name] + 12 * (Number(octave) + 1);
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  /** A seeded random source (mulberry32): the same numbers on every machine, every time. */
+  function seededRandom(seed) {
+    let state = seed >>> 0;
+    return function () {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** Where star number i sits between the speakers: they cross from left to right, as they are drawn. */
+  function starPan(i) {
+    return -0.36 + i * 0.18;
+  }
+
+  // ---- the instrument shared by all five ---------------------------------------------------------
+
+  /**
+   * One performance: its output, its room (a short synthetic reverb), and the ways to make a note.
+   * All times given to its methods are seconds from the first star.
+   */
+  class Performance {
+    constructor(context, destination, startTime, trimDb) {
+      this.context = context;
+      this.startTime = startTime;
+      this.sources = new Set();
+
+      this.output = context.createGain();
+      const level = Math.pow(10, trimDb / 20);
+      this.output.gain.value = level;
+      this.output.gain.setValueAtTime(level, startTime + FADE_FROM);
+      this.output.gain.linearRampToValueAtTime(0, startTime + LENGTH - 0.02);
+      this.output.connect(destination);
+    }
+
+    /** A room made of decaying seeded noise. `seconds` is its length, `level` how much of it is heard. */
+    addRoom({ seconds, level, brightness }) {
+      const { context } = this;
+      const rate = context.sampleRate;
+      const impulse = context.createBuffer(2, Math.round(seconds * rate), rate);
+      for (let channel = 0; channel < 2; channel++) {
+        const random = seededRandom(1701 + channel);
+        const samples = impulse.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) {
+          samples[i] = (random() * 2 - 1) * Math.pow(1 - i / samples.length, 3.2);
+        }
+      }
+      const convolver = context.createConvolver();
+      convolver.buffer = impulse;
+
+      const highCut = context.createBiquadFilter();
+      highCut.type = 'lowpass';
+      highCut.frequency.value = brightness;
+      const lowCut = context.createBiquadFilter();   // keeps the room from turning to mud, and removes DC
+      lowCut.type = 'highpass';
+      lowCut.frequency.value = 220;
+
+      this.roomInput = context.createGain();
+      this.roomInput.gain.value = level;
+      this.roomInput.connect(convolver).connect(highCut).connect(lowCut).connect(this.output);
+    }
+
+    /** A gain with an attack, then a decay that is exponential and lands on a true zero. */
+    envelope({ at, attack, decay, level, hold = 0 }) {
+      const start = this.startTime + at;
+      const gain = this.context.createGain();
+      // Shut from the moment it exists. A new gain is fully open, and rounding can let the source begin one
+      // sample before the zero that is scheduled for the same instant: a click as loud as the note itself.
+      gain.gain.value = 0;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level, start + attack);
+      if (hold > 0) gain.gain.setValueAtTime(level, start + attack + hold);
+      gain.gain.exponentialRampToValueAtTime(level * 0.0015, start + attack + hold + decay);
+      gain.gain.linearRampToValueAtTime(0, start + attack + hold + decay + 0.01);
+      return gain;
+    }
+
+    /** Send a finished voice to the speakers at a stereo position, and to the room. */
+    place(node, pan = 0, room = 1) {
+      const panner = this.context.createStereoPanner();
+      panner.pan.value = pan;
+      node.connect(panner);
+      panner.connect(this.output);
+      if (this.roomInput && room > 0) {
+        const send = this.context.createGain();
+        send.gain.value = room;
+        panner.connect(send).connect(this.roomInput);
+      }
+    }
+
+    /** Start a source, stop it on time, and let go of it when it ends. */
+    run(source, at, seconds) {
+      this.sources.add(source);
+      source.onended = () => this.sources.delete(source);
+      source.start(this.startTime + at);
+      source.stop(this.startTime + Math.min(at + seconds, LENGTH));
+    }
+
+    /** One oscillator with one envelope. `glideTo` bends the pitch over `glideSeconds`. */
+    tone({ frequency, at, attack = 0.004, hold = 0, decay, level, type = 'sine', pan = 0, room = 1,
+           detune = 0, glideTo = null, glideSeconds = 0.08, lowpass = 0 }) {
+      const oscillator = this.context.createOscillator();
+      oscillator.type = type;
+      oscillator.detune.value = detune;
+      oscillator.frequency.setValueAtTime(frequency, this.startTime + at);
+      if (glideTo) {
+        oscillator.frequency.exponentialRampToValueAtTime(glideTo, this.startTime + at + glideSeconds);
+      }
+      const gain = this.envelope({ at, attack, hold, decay, level });
+      let last = oscillator;
+      if (lowpass) {
+        const filter = this.context.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = lowpass;
+        last = last.connect(filter);
+      }
+      last.connect(gain);
+      this.place(gain, pan, room);
+      this.run(oscillator, at, attack + hold + decay + 0.02);
+      return oscillator;
+    }
+
+    /** A puff of filtered noise. `sweepTo` moves the filter while it sounds. */
+    noise({ at, attack = 0.002, decay, level, frequency, sweepTo = null, type = 'bandpass', q = 1, pan = 0,
+            room = 1, seed = 7 }) {
+      const { context } = this;
+      const seconds = attack + decay + 0.02;
+      const buffer = context.createBuffer(1, Math.ceil(seconds * context.sampleRate), context.sampleRate);
+      const random = seededRandom(seed);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = random() * 2 - 1;
+
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const filter = context.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(frequency, this.startTime + at);
+      if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, this.startTime + at + attack + decay);
+      const gain = this.envelope({ at, attack, decay, level });
+      source.connect(filter).connect(gain);
+      this.place(gain, pan, room);
+      this.run(source, at, seconds);
+    }
+
+    /** Fade out now, then free everything. Used when the splash is skipped. */
+    stop(fadeSeconds = 0.09) {
+      const now = this.context.currentTime;
+      const gain = this.output.gain;
+      const current = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current, now);
+      gain.linearRampToValueAtTime(0, now + fadeSeconds);
+      for (const source of this.sources) {
+        try {
+          source.stop(now + fadeSeconds + 0.01);
+        } catch (error) {
+          // A source that has already ended may refuse to be stopped twice. It is silent either way.
+        }
+      }
+    }
+  }
+
+  // ---- the five candidates -----------------------------------------------------------------------
+  // The notes are drawn from C D E G A, which belongs both to the Nine Lives title (D minor) and to
+  // the shrine theme that opens Fatty Ranni (A minor), so the logo hands over to either in tune.
+
+  /** 1. Five Bells: small glass bells, and the word is the same glass struck wide open. */
+  function fiveBells(p) {
+    p.addRoom({ seconds: 1.1, level: 0.5, brightness: 6500 });
+
+    // A struck glass bar: a pure note, plus overtones that are not whole multiples and die sooner.
+    function bell(note, at, level, decay, pan) {
+      const f = hertz(note);
+      p.tone({ frequency: f, at, attack: 0.002, decay, level, pan });
+      p.tone({ frequency: f * 2.004, at, attack: 0.002, decay: decay * 0.55, level: level * 0.22, pan });
+      p.tone({ frequency: f * 2.756, at, attack: 0.001, decay: decay * 0.3, level: level * 0.2, pan });
+      p.tone({ frequency: f * 5.404, at, attack: 0.001, decay: decay * 0.1, level: level * 0.12, pan });
+    }
+
+    const melody = ['G5', 'A5', 'D6', 'C6', 'E6'];
+    melody.forEach((note, i) => bell(note, STAR[i], 0.3 + i * 0.02, 0.75, starPan(i)));
+
+    // The multiplication sign is a held breath: almost nothing, so the word has room to land.
+    p.noise({ at: CROSS, decay: 0.07, level: 0.07, frequency: 5200, q: 2, pan: 0.1 });
+
+    bell('A4', WORD, 0.3, 1.25, 0);
+    bell('E5', WORD, 0.22, 1.2, -0.25);
+    bell('A5', WORD + 0.012, 0.3, 1.2, 0.25);
+    bell('E6', WORD + 0.024, 0.12, 0.95, 0.4);
+  }
+
+  /** 2. The Gathering: each star is a held voice, five fifths apart; the word gathers them into one chord. */
+  function theGathering(p) {
+    p.addRoom({ seconds: 1.0, level: 0.42, brightness: 3800 });
+
+    // Two soft triangles a few cents apart, with a mellow hammer at the front. One is louder than the other:
+    // two equal ones would cancel each other out for a moment every time they drift into opposition.
+    function voice(note, at, hold, decay, level, pan) {
+      const f = hertz(note);
+      for (const [detune, share] of [[-4, 0.72], [4, 0.28]]) {
+        p.tone({ frequency: f, at, attack: 0.022, hold, decay, level: level * share, type: 'triangle', detune,
+                 pan: pan + detune * 0.03, lowpass: 3200 });
+      }
+      p.tone({ frequency: f * 2, at, attack: 0.004, decay: 0.28, level: level * 0.32, pan });
+      p.tone({ frequency: f * 3, at, attack: 0.003, decay: 0.12, level: level * 0.12, pan });
+    }
+
+    const fifths = ['C4', 'G4', 'D5', 'A5', 'E6'];
+    const levels = [0.34, 0.27, 0.22, 0.17, 0.12];
+    fifths.forEach((note, i) => voice(note, STAR[i], WORD - STAR[i] - 0.05, 0.16, levels[i], starPan(i)));
+
+    // The multiplication sign: a breath drawn in, rising into the word.
+    p.noise({ at: CROSS, attack: 0.13, decay: 0.07, level: 0.09, frequency: 700, sweepTo: 2600, q: 0.9 });
+
+    ['C4', 'G4', 'C5', 'E5', 'G5'].forEach((note, i) => {
+      voice(note, WORD + i * 0.008, 0.18, 1.05, [0.36, 0.26, 0.26, 0.28, 0.15][i], [0, -0.3, 0.15, 0.3, -0.12][i]);
+    });
+    p.tone({ frequency: hertz('C3'), at: WORD, attack: 0.012, hold: 0.1, decay: 0.9, level: 0.24, type: 'triangle' });
+  }
+
+  /** 3. The Staircase: every step goes up, and the last step is the first one. A paradox you can hear. */
+  function theStaircase(p) {
+    p.addRoom({ seconds: 0.9, level: 0.34, brightness: 4200 });
+
+    // A Shepard tone: one note in every octave at once, loudest in the middle of hearing. The ear can
+    // follow it up a step but cannot say which octave it is in, so the climb can end where it began.
+    const CENTRE_HZ = 880;
+    const SPREAD_OCTAVES = 1.15;
+    function shepard(noteName, at, hold, decay, level, pan, glideTo) {
+      const base = hertz(noteName + '1');
+      for (let octave = 0; octave < 9; octave++) {
+        const frequency = base * Math.pow(2, octave);
+        const distance = Math.log2(frequency / CENTRE_HZ) / SPREAD_OCTAVES;
+        const weight = Math.exp(-0.5 * distance * distance);
+        if (weight < 0.02) continue;
+        p.tone({
+          frequency, at, attack: 0.008, hold, decay, level: level * weight, pan,
+          glideTo: glideTo ? frequency * glideTo : null, glideSeconds: 0.13,
+        });
+      }
+    }
+
+    ['A', 'C', 'D', 'E', 'G'].forEach((note, i) => {
+      // The scale is written A C D E G; from C on, the octave number is one lower, so that is a step up.
+      shepard(note, STAR[i], 0.05, 0.3, 0.24, starPan(i));
+      p.noise({ at: STAR[i], decay: 0.018, level: 0.05, frequency: 2600, pan: starPan(i), room: 0.4 });
+    });
+
+    // The multiplication sign slides from the fifth step up to the first (G to A, two semitones).
+    shepard('G', CROSS, 0.07, 0.1, 0.13, 0, Math.pow(2, 2 / 12));
+
+    shepard('A', WORD, 0.16, 1.1, 0.3, 0);
+    p.noise({ at: WORD, decay: 0.03, level: 0.06, frequency: 2200, room: 0.6 });
+  }
+
+  /** 4. Insert Coin: a tiny arcade fanfare, as square as the pixels it plays over. */
+  function insertCoin(p) {
+    p.addRoom({ seconds: 0.35, level: 0.16, brightness: 5000 });
+
+    function blip(note, at, hold, decay, level, pan) {
+      p.tone({ frequency: hertz(note), at, attack: 0.002, hold, decay, level, type: 'square', pan, lowpass: 5200 });
+    }
+
+    ['A4', 'E5', 'G5', 'A5', 'D6'].forEach((note, i) => {
+      blip(note, STAR[i], 0.045, 0.09, 0.12, starPan(i));
+      p.tone({ frequency: hertz(note) / 2, at: STAR[i], attack: 0.002, hold: 0.03, decay: 0.09, level: 0.16,
+               type: 'triangle', pan: starPan(i) });
+    });
+
+    // The multiplication sign is the coin: two quick notes, low then high.
+    blip('E6', CROSS, 0.03, 0.03, 0.1, 0);
+    blip('A6', CROSS + 0.07, 0.05, 0.2, 0.09, 0.1);
+
+    // The word: one square voice running round a chord so fast that it is a chord, as old consoles did it.
+    const chord = ['A4', 'C5', 'E5', 'A5'];
+    const STEP = 1 / 50;
+    for (let i = 0; i < 32; i++) {
+      const fadeAway = Math.pow(0.93, i);
+      blip(chord[i % chord.length], WORD + i * STEP, STEP * 0.7, 0.03, 0.15 * fadeAway, i % 2 ? 0.18 : -0.18);
+    }
+    p.tone({ frequency: hertz('A3'), at: WORD, attack: 0.002, hold: 0.12, decay: 0.7, level: 0.24, type: 'triangle' });
+    p.tone({ frequency: hertz('A5'), at: WORD, attack: 0.002, hold: 0.05, decay: 0.95, level: 0.07, type: 'square',
+             lowpass: 3600 });
+    p.noise({ at: WORD, decay: 0.12, level: 0.13, frequency: 3000, type: 'highpass', q: 0.5 });
+  }
+
+  /** 5. The Wink: plucked wood, then a small creature's chirrup for the multiplication sign. */
+  function theWink(p) {
+    p.addRoom({ seconds: 0.55, level: 0.3, brightness: 4500 });
+
+    // A thumb piano: a round note, a bright overtone that goes at once, and the knock of the wood.
+    function pluck(note, at, level, decay, pan) {
+      const f = hertz(note);
+      p.tone({ frequency: f * 1.012, glideTo: f, glideSeconds: 0.03, at, attack: 0.002, decay, level, pan });
+      p.tone({ frequency: f * 3.01, at, attack: 0.001, decay: 0.1, level: level * 0.24, pan });
+      p.tone({ frequency: f * 6.2, at, attack: 0.001, decay: 0.035, level: level * 0.12, pan });
+      p.noise({ at, decay: 0.022, level: level * 0.55, frequency: 950, q: 1.4, pan, room: 0.5 });
+    }
+
+    ['C5', 'G5', 'E5', 'A5', 'G5'].forEach((note, i) => pluck(note, STAR[i], 0.36, 0.36, starPan(i)));
+
+    chirrup(p, CROSS - 0.03);
+
+    pluck('C5', WORD, 0.4, 0.9, -0.2);
+    pluck('E5', WORD + 0.03, 0.26, 0.8, 0.1);
+    pluck('C6', WORD + 0.06, 0.34, 0.85, 0.22);
+    p.tone({ frequency: hertz('C4'), at: WORD, attack: 0.003, decay: 0.7, level: 0.24, type: 'triangle' });
+  }
+
+  /** The rolled "prrp?" a cat says when it walks in: a buzzing voice, fluttered, bending upwards. */
+  function chirrup(p, at) {
+    const { context, startTime } = p;
+    const SECONDS = 0.16;
+    const FLUTTER_HZ = 27;
+    const start = startTime + at;
+
+    const voice = context.createOscillator();
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(410, start);
+    voice.frequency.exponentialRampToValueAtTime(820, start + SECONDS);
+
+    const mouth = context.createBiquadFilter();      // the formant opens as the pitch rises
+    mouth.type = 'bandpass';
+    mouth.Q.value = 2.2;
+    mouth.frequency.setValueAtTime(900, start);
+    mouth.frequency.exponentialRampToValueAtTime(2100, start + SECONDS);
+
+    const flutter = context.createGain();            // swings between 0.1 and 1.0
+    flutter.gain.value = 0.55;
+    const tongue = context.createOscillator();
+    tongue.frequency.value = FLUTTER_HZ;
+    const tongueDepth = context.createGain();
+    tongueDepth.gain.value = 0.45;
+    tongue.connect(tongueDepth).connect(flutter.gain);
+
+    const gain = p.envelope({ at, attack: 0.03, hold: 0.07, decay: 0.07, level: 0.42 });
+    voice.connect(mouth).connect(flutter).connect(gain);
+    p.place(gain, 0, 0.6);
+    p.run(voice, at, SECONDS + 0.04);
+    p.run(tongue, at, SECONDS + 0.04);
+  }
+
+  // ---- the set -----------------------------------------------------------------------------------
+  // trimDb brings each candidate to the same measured loudness (see README.md; measured by measure.py).
+
+  const candidates = [
+    { id: 1, name: 'Five Bells', play: fiveBells, trimDb: -1.0,
+      idea: 'Elegant. Five small glass bells, a held breath, then the same glass struck wide open.' },
+    { id: 2, name: 'The Gathering', play: theGathering, trimDb: -3.9,
+      idea: 'Warm. Each star is a voice that stays; the word gathers all five into one chord.' },
+    { id: 3, name: 'The Staircase', play: theStaircase, trimDb: -2.8,
+      idea: 'A paradox you can hear. Every step goes up, and the last step is the first one.' },
+    { id: 4, name: 'Insert Coin', play: insertCoin, trimDb: 3.5,
+      idea: 'Arcade. Square notes for square pixels, a coin, and a one-voice chord.' },
+    { id: 5, name: 'The Wink', play: theWink, trimDb: 0.8,
+      idea: 'Playful. Plucked wood, a small creature says "prrp?", and the tune answers.' },
+  ];
+
+  // A placeholder until Labern picks. See README.md in this folder.
+  const DEFAULT_ID = 3;
+
+  function find(id) {
+    return candidates.find((candidate) => candidate.id === Number(id));
+  }
+
+  /** Play a candidate so that its first star sounds at `startTime` on the context's clock. */
+  function play(context, destination, startTime, id = DEFAULT_ID) {
+    const candidate = find(id) || find(DEFAULT_ID);
+    const performance = new Performance(context, destination, startTime, candidate.trimDb);
+    candidate.play(performance);
+    return performance;
+  }
+
+  return { candidates, defaultId: DEFAULT_ID, find, play, moments: { STAR, CROSS, WORD }, length: LENGTH };
+})();
+/*
+ * The PARADOX logo sound Labern chose on 2026-12-22: number 46, "The floor drops".
+ *
+ * A soft E minor 11 blooms and seems settled. Then the bass alone sinks an octave underneath it.
+ *
+ * It is made from oscillators, once, before the splash begins, and then played as one piece. The instruments, the
+ * echo and the notes are those of the logo lab (design/logo-lab on polish/orchestrator, sound #46); the last ringing
+ * is eased to nothing by LENGTH, so that the title music can come in after it.
+ *
+ *     const buffer = await PARADOXICA_FLOOR.render(48000);
+ *     const playing = PARADOXICA_FLOOR.play(context, destination, startTime, buffer);
+ *     playing.stop(0.09);       // fade out early, when the splash is skipped
+ */
+window.PARADOXICA_FLOOR = (function () {
+  'use strict';
+
+  const LENGTH = 6.75;          // exactly silent from here on
+  const FADE_FROM = 5.8;        // the ringing is eased out between here and LENGTH
+  const TRIM_DB = -8;           // brings it to -18 LUFS, like the other logo sounds (measured)
+
+  // When things happen, in seconds. The picture lands on the same moments.
+  const START = 0.05;
+  const STAR = [0.05, 0.15, 0.25, 0.55, 0.85];
+  const CROSS = 1.45;
+  const DROP = 2.05;            // the bass starts to fall, and the word fills in
+  const DROP_FOR = 0.6;
+  const CHORD_ENDS = 4.45;
+  const SPARKLE = 3.65;
+  const LEAVE = START + 5.74;   // the iris begins to close
+
+  const CHORD = [52, 59, 62, 67, 69];     // E3 B3 D4 G4 A4
+  const HIGH = [62, 78];                  // D4 F#5
+
+  // The first numbers are how strong each overtone is. Envelope: attack, decay, sustain (a share), release.
+  const PAD = {
+    harmonics: [0, 1, 0.35, 0.12, 0.05, 0.02], level: 0.22, decay: 0.4, sustain: 0.88, release: 0.7,
+    detune: [-10, 0, 9], filter: { from: 700, to: 2900, time: 0.9 },
+  };
+  const CHOIR = {
+    harmonics: [0, 1, 0.55, 0.8, 0.45, 0.2, 0.3, 0.12, 0.07, 0.04], level: 0.26, decay: 0.3, sustain: 0.9, release: 0.45,
+    detune: [-6, 6], filter: { from: 2600, to: 2600, time: 1 }, vibrato: { rate: 4.8, cents: 6, delay: 0.35 },
+  };
+  const SUB = { harmonics: [0, 1, 0.16, 0.05], level: 0.62, decay: 0.3, sustain: 0.9, release: 0.22, detune: [0], dry: true };
+  const TRIANGLE = { type: 'triangle', level: 0.34, decay: 0.05, sustain: 0.9, release: 0.03, detune: [0], dry: true };
+
+  const ECHO = { wet: 0.34, feedback: 0.42, sides: [0.178, 0.241], damp: 3400 };      // the SNES echo
+
+  const hertz = (note) => 440 * Math.pow(2, (note - 69) / 12);
+
+  /** Everything meets here: a gentle roll-off, a limiter, and the echo for whatever is not dry. */
+  function makeRoom(context, out) {
+    const sum = context.createGain();
+    const soften = context.createBiquadFilter();
+    soften.type = 'lowpass';
+    soften.frequency.value = 12500;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -15;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.18;
+    sum.connect(soften).connect(limiter).connect(out);
+
+    const wetBus = context.createGain();
+    wetBus.connect(sum);
+    const sides = context.createChannelMerger(2);
+    const wet = context.createGain();
+    wet.gain.value = ECHO.wet;
+    sides.connect(wet).connect(sum);
+    ECHO.sides.forEach((seconds, side) => {
+      const delay = context.createDelay(1);
+      delay.delayTime.value = seconds;
+      const damp = context.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.value = ECHO.damp;
+      const feedback = context.createGain();
+      feedback.gain.value = ECHO.feedback;
+      wetBus.connect(delay);
+      delay.connect(damp).connect(feedback).connect(delay);
+      delay.connect(sides, 0, side);
+    });
+    return { wetBus, sum };
+  }
+
+  /** One held note. `fallsTo`: at DROP it slides to this note. */
+  function hold(context, room, voice, note, start, loudness, attack, fallsTo) {
+    const level = voice.level * loudness;
+    const stop = CHORD_ENDS + voice.release * 2.4 + 0.06;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(level, start + attack);
+    envelope.gain.setTargetAtTime(level * voice.sustain, start + attack, Math.max(0.004, voice.decay / 3));
+    envelope.gain.setTargetAtTime(0, CHORD_ENDS, Math.max(0.004, voice.release / 3));
+    envelope.connect(voice.dry ? room.sum : room.wetBus);
+
+    let into = envelope;
+    if (voice.filter) {
+      into = context.createBiquadFilter();
+      into.type = 'lowpass';
+      into.Q.value = 0.8;
+      into.frequency.setValueAtTime(voice.filter.from, start);
+      into.frequency.setTargetAtTime(voice.filter.to, start, voice.filter.time / 3);
+      into.connect(envelope);
+    }
+
+    for (const cents of voice.detune) {
+      const oscillator = context.createOscillator();
+      if (voice.harmonics) {
+        const overtones = new Float32Array(voice.harmonics);
+        oscillator.setPeriodicWave(context.createPeriodicWave(new Float32Array(overtones.length), overtones));
+      } else {
+        oscillator.type = voice.type;
+      }
+      oscillator.frequency.setValueAtTime(hertz(note), start);
+      if (fallsTo) {
+        oscillator.frequency.setValueAtTime(hertz(note), DROP);
+        oscillator.frequency.exponentialRampToValueAtTime(hertz(fallsTo), DROP + DROP_FOR);
+      }
+      oscillator.detune.setValueAtTime(cents, start);
+
+      if (voice.vibrato) {
+        const wobble = context.createOscillator();
+        wobble.frequency.value = voice.vibrato.rate;
+        const depth = context.createGain();
+        depth.gain.setValueAtTime(0, start + voice.vibrato.delay);
+        depth.gain.linearRampToValueAtTime(hertz(note) * (Math.pow(2, voice.vibrato.cents / 1200) - 1),
+          start + voice.vibrato.delay + 0.22);
+        wobble.connect(depth).connect(oscillator.frequency);
+        wobble.start(start);
+        wobble.stop(stop);
+      }
+
+      const share = context.createGain();
+      share.gain.value = 1 / voice.detune.length;
+      oscillator.connect(share).connect(into);
+      oscillator.start(start);
+      oscillator.stop(stop);
+    }
+  }
+
+  /** Makes the whole sound, faster than real time. Resolves to an AudioBuffer. */
+  function render(sampleRate) {
+    const context = new OfflineAudioContext(2, Math.ceil(LENGTH * sampleRate), sampleRate);
+    const master = context.createGain();
+    const trim = Math.pow(10, TRIM_DB / 20);
+    master.gain.setValueAtTime(trim, 0);
+    master.gain.setValueAtTime(trim, FADE_FROM);
+    master.gain.linearRampToValueAtTime(0, LENGTH - 0.01);
+    master.connect(context.destination);
+    const room = makeRoom(context, master);
+
+    CHORD.forEach((note) => hold(context, room, PAD, note, START, 1, 0.8));
+    HIGH.forEach((note) => hold(context, room, CHOIR, note, START + 0.8, 0.6, 0.8));
+    hold(context, room, SUB, 40, START + 0.2, 1, 0.5, 28);              // E2, falling to E1
+    hold(context, room, TRIANGLE, 52, START + 0.2, 0.2, 0.5, 40);       // an octave above it, quietly
+    return context.startRendering();
+  }
+
+  function play(context, destination, startTime, buffer) {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const level = context.createGain();
+    source.connect(level).connect(destination);
+    source.start(startTime);
+    return {
+      stop(fadeSeconds) {
+        const now = context.currentTime;
+        level.gain.setValueAtTime(1, now);
+        level.gain.linearRampToValueAtTime(0, now + fadeSeconds);
+        source.stop(now + fadeSeconds + 0.01);
+      },
+    };
+  }
+
+  return { render, play, length: LENGTH, moments: { START, STAR, CROSS, WORD: DROP, SPARKLE, LEAVE } };
+})();
+(function () {
+  'use strict';
+
+  // ---- timing, in seconds from the first frame ---------------------------------------------------
+  const FIRST_STAR = 0.35;                    // black before the first star
+  const { STAR, CROSS, WORD } = PARADOXICA_LOGO.moments;
+  const WORD_DISSOLVE = 0.5;                  // the word's pixels appear one by one over this long
+  const SPARKLE_FROM = 1.95;                  // just after the word's last pixel
+  const SPARKLE_FOR = 0.5;
+  const TM_AT = SPARKLE_FROM + SPARKLE_FOR;   // as the sparkle goes out, beside the X
+  const HOLD_UNTIL = 3.1;                     // then the mark fades and the game's music comes in
+  const FADE_OUT = 0.4;
+
+  // The chosen splash has its own moments, which are those of its sound.
+  const FLOOR = PARADOXICA_FLOOR.moments;
+  const CHOSEN_SOUND = 46;
+  const LEAD_IN = 0.45;                       // black before the sound begins
+  const FILL_FOR = 0.28;                      // the outlines fill in, from the moment the bass starts to fall
+  const FLARE_FOR = 0.75;                     // the sparkle swells and shrinks, and the TM is there half way
+  const IRIS_FOR = 0.9;
+  const LIGHT_ENDS = LEAD_IN + Math.max(FLOOR.LEAVE + IRIS_FOR, PARADOXICA_FLOOR.length);
+  const RENDER_WAIT_MS = 2500;                // the longest the black may last while a slow phone makes the sound
+  const DRIFT_LIMIT = 0.015;                  // seconds the picture may differ from the sound before it is put right
+  const LATE_SOUND_MS = 1000;                 // the longest the music waits for a logo sound that is running late
+  const SKIP_FADE = 0.09;                     // how fast the logo sound gets out of the way when skipped
+
+  // How long the first frame may wait for the phone's sound to start, so that sound and picture agree.
+  const SOUND_WAIT_NATIVE_MS = 1000;          // the app shell always allows sound; a cold phone needs a moment
+  const SOUND_WAIT_WEB_MS = 400;              // a browser may be refusing sound until a tap
+  const LONGEST_FRAME_MS = 50;                // a stall while the game loads counts as no more than this
+
+  const LOGO_LUFS = Number('-32');  // the loudness the logo is played at
+  const CANDIDATE_LUFS = -18;                 // the loudness every candidate is made at (measure.py checks it)
+
+  const SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"420 488 1080 112\" fill=\"#fff\" role=\"img\" aria-label=\"\u2605\u2605\u2605\u2605\u2605 \u00d7 PARADOX\"><defs><path id=\"font_2_722\" d=\"M.5 .8593445 .3829956 .49899293H.01399231L.31098939 .2757721 .19699097-.078567508 .5 .14064026 .8019867-.078567508 .68899539 .2757721 .9850006 .49899293H.6159973L.5 .8593445Z\"/><path id=\"font_4_1\" d=\"M.07998657 .13085938 .23399353 .28585816 .3880005 .13085938 .43598939 .17884827 .28199769 .33285523 .43598939 .48684693 .3880005 .5348511 .23399353 .3798523 .07998657 .5348511 .032989503 .48684693 .18699646 .33285523 .032989503 .17884827 .07998657 .13085938Z\"/><path id=\"font_6_8\" d=\"M.04899597 0H.24398804V.0019989014C.21099854 .0640564 .20399475 .098098758 .20399475 .18118286V.30030824H.269989C.46499635 .30030824 .56799319 .3973236 .56799319 .530365 .56799319 .63739016 .5029907 .7324219 .2849884 .7324219H.04899597V.7304077C.08099365 .66841128 .08898926 .6343994 .08898926 .55137637V.18118286C.08898926 .099090579 .08099365 .0640564 .04899597 .0019989014V0M.2679901 .7124176C.36999513 .7124176 .45199586 .6734009 .45199586 .5283661 .45199586 .42134095 .39898683 .3203125 .2659912 .3203125H.20399475V.7104187C.23599243 .7124176 .2539978 .7124176 .2679901 .7124176Z\"/><path id=\"font_6_26\" d=\"M.3789978 .29589845H.1599884L.269989 .5851135 .3789978 .29589845M.1329956 .0019989014C.11199951 .034973146 .085998538 .10295105 .1309967 .21990967L.1519928 .27589417H.3869934L.42799378 .16792298C.45599366 .09396362 .45599366 .030975342 .43899537 .0019989014V0H.6380005V.0019989014C.6029968 .037979127 .5799866 .07595825 .5469971 .16293335L.32798768 .7402344H.30799867L.09298706 .17393494C.06399536 .096954349 .04598999 .051971437-.0020141602 .0019989014V0H.1329956V.0019989014Z\"/><path id=\"font_6_9\" d=\"M.28199769 .7124176C.4039917 .7124176 .43998719 .64933779 .43998719 .5582428 .43998719 .46012879 .4079895 .37304688 .28199769 .37304688H.20399475V.7114105C.24299622 .7124176 .2689972 .7124176 .28199769 .7124176M.04899597 0H.24398804V.0019989014C.21099854 .06399536 .20399475 .0980072 .20399475 .18101502V.3530426H.29100038L.47099305 0H.6469879V.0069885256C.59498599 .032989503 .57398989 .054992677 .5309906 .13900757L.4119873 .3720398C.5119934 .404068 .5569916 .4741516 .5569916 .5572357 .5569916 .6623535 .4850006 .7324219 .3039856 .7324219H.04899597V.7304077C.08099365 .6683655 .08898926 .6343231 .08898926 .551239V.18101502C.08898926 .09899902 .08099365 .06399536 .04899597 .0019989014V0Z\"/><path id=\"font_6_3\" d=\"M.04899597 0H.32299806C.57899478 0 .72299197 .13204956 .72299197 .36915589 .72299197 .6062622 .57199099 .7363281 .32299806 .7363281 .19099427 .7363281 .17399597 .73231509 .04899597 .73231509V.73031619C.08099365 .67729189 .08898926 .6482849 .08898926 .5782471V.15405274C.08898926 .08403015 .08099365 .055007936 .04899597 .0019989014V0M.31399537 .71632388C.5029907 .71632388 .59599307 .6022644 .59599307 .35514833 .59599307 .13804627 .519989 .024993897 .31498719 .019989014L.20399475 .016998291V.71632388H.31399537Z\"/><path id=\"font_6_7\" d=\"M.4059906-.0146484379C.59399417-.0146484379 .7839966 .1532898 .7839966 .36520387 .7839966 .5771179 .59399417 .7470703 .4059906 .7470703 .21798706 .7470703 .02999878 .5771179 .02999878 .36520387 .02999878 .1532898 .21798706-.0146484379 .4059906-.0146484379M.4059906 .005340576C.23399353 .005340576 .15699768 .1592865 .15699768 .36520387 .15699768 .5711212 .23399353 .72706606 .4059906 .72706606 .57899478 .72706606 .6569977 .5711212 .6569977 .36520387 .6569977 .15827942 .57899478 .005340576 .4059906 .005340576Z\"/><path id=\"font_6_11\" d=\"M.17799378 .0019989014C.1599884 .053024293 .13999939 .095047 .19898987 .18009949L.30999757 .34118653 .43598939 .13206482C.46699525 .08003235 .47200013 .023010254 .45298768 .0019989014V0H.6859894V.0019989014C.6380005 .03100586 .60598757 .074035648 .5669861 .1390686L.3929901 .426239 .49899293 .57533267C.5469971 .6433716 .59199526 .6893921 .6559906 .730423V.7324219H.48599244V.730423C.5119934 .6793823 .5119934 .6333618 .45498658 .5523071L.3809967 .44625855 .28799439 .6003418C.25698854 .65237429 .2519989 .7094116 .2709961 .730423V.7324219H.037994386V.730423C.085998538 .70140078 .11898804 .65737918 .15699768 .5943451L.29699708 .36120606 .15499878 .15708924C.10598755 .08703613 .067993167 .043014528 .0079956059 .0019989014V0H.17799378V.0019989014Z\"/></defs><g class=\"m-stars\"><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,430.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,530.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,630.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,730.85,584.9999)\"/><use href=\"#font_2_722\" transform=\"matrix(100,0,0,-100,830.85,584.9999)\"/></g><g class=\"m-x\"><use href=\"#font_4_1\" transform=\"matrix(100,0,0,-100,957.35,584.9999)\"/></g><g class=\"m-word\"><use href=\"#font_6_8\" transform=\"matrix(100,0,0,-100,1027.95,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1078.75,584.9999)\"/><use href=\"#font_6_9\" transform=\"matrix(100,0,0,-100,1142.35,584.9999)\"/><use href=\"#font_6_26\" transform=\"matrix(100,0,0,-100,1205.95,584.9999)\"/><use href=\"#font_6_3\" transform=\"matrix(100,0,0,-100,1269.5499,584.9999)\"/><use href=\"#font_6_7\" transform=\"matrix(100,0,0,-100,1344.85,584.9999)\"/><use href=\"#font_6_11\" transform=\"matrix(100,0,0,-100,1419.75,584.9999)\"/></g></svg>";
+  const SVG_WIDTH = 1080;                     // the mark's own size, from its viewBox
+  const SVG_HEIGHT = 112;
+  const CROSS_PART = 5;                       // parts of the mark: 0-4 are the stars, 5 the ×, 6 the word
+  const WORD_PART = 6;
+
+  // The real TM is a fifth of the word's height, which is two pixels here, so it is drawn by hand.
+  const TM = [
+    '###.#...#',
+    '.#..##.##',
+    '.#..#.#.#',
+    '.#..#...#',
+  ];
+  const TM_GAP = 2;
+  const DIMMED = '#8c8c8c';                   // the part of the mark the sparkle has not reached yet
+
+  // ---- small helpers -----------------------------------------------------------------------------
+
+  function launchOption(name) {
+    for (const source of [window.BOOT, window.__LAUNCH]) {
+      if (source && source[name] !== undefined && source[name] !== null) return source[name];
+    }
+    const value = new URLSearchParams(location.search).get(name);
+    return value === null ? undefined : value;
+  }
+
+  function isOff(value) {
+    return value === false || ['0', 'false', 'off', 'no', 'none'].includes(String(value));
+  }
+
+  function prefersReducedMotion() {
+    return !!window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** The splash's own random numbers: the same speckle every time, and the game's Math.random is left alone. */
+  function seededRandom(seed) {
+    let state = seed >>> 0;
+    return function () {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+  const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+  const mix = (from, to, amount) => from + (to - from) * amount;
+
+  /** The outline of each part of the mark, five stars, the × and seven letters, in the units of the SVG. */
+  function readOutlines() {
+    const mark = new DOMParser().parseFromString(SVG, 'image/svg+xml').documentElement;
+    const [left, top] = mark.getAttribute('viewBox').split(' ').map(Number);
+    return Array.from(mark.querySelectorAll('use'), (use) => {
+      const shape = mark.querySelector('[id="' + use.getAttribute('href').slice(1) + '"]').getAttribute('d');
+      const [a, b, c, d, e, f] = use.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      const path = new Path2D();
+      path.addPath(new Path2D(shape), new DOMMatrix([a, b, c, d, e - left, f - top]));
+      return path;
+    });
+  }
+
+  function clamp01(value) {
+    return Math.max(0, Math.min(1, value));
+  }
+
+  // ---- controllers: any button skips, and that press never reaches the game --------------------------
+
+  /** While it is up, navigator.getGamepads() shows the game the controllers with nothing pressed. */
+  function shieldPads() {
+    const nativeOwner = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+    const read = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+    let lifting = false;
+
+    const anyPressed = () => Array.from(read()).some((pad) => pad && pad.buttons.some((button) => button.pressed));
+
+    function atRest(pad) {
+      return pad && {
+        id: pad.id, index: pad.index, connected: pad.connected, mapping: pad.mapping, timestamp: pad.timestamp,
+        vibrationActuator: pad.vibrationActuator,
+        axes: Array.from(pad.axes, () => 0),
+        buttons: Array.from(pad.buttons, () => ({ pressed: false, touched: false, value: 0 })),
+      };
+    }
+
+    function shielded() {
+      if (lifting && !anyPressed()) {
+        // The button that skipped has been let go: hand the real controllers back for good.
+        if (nativeOwner) Object.defineProperty(navigator, 'getGamepads', nativeOwner);
+        else delete navigator.getGamepads;
+        return read();
+      }
+      return Array.from(read(), atRest);
+    }
+
+    Object.defineProperty(navigator, 'getGamepads', { value: shielded, configurable: true, writable: true });
+    return { anyPressed, lift: () => { lifting = true; } };
+  }
+
+  // ---- the splash ----------------------------------------------------------------------------------
+
+  /**
+   * Play it once.
+   *   logo        46, 1..5, or 0 for no sound    style      'light' (the chosen one), 'mark' or 'stars'
+   *   lufs        loudness of the logo sound     container  an element to play in; default the whole screen
+   *   onDone      called when it has gone
+   */
+  function playSplash({ logo, style, lufs = LOGO_LUFS, container = null, onDone = null } = {}) {
+    const guard = window.__audioGuard;
+    const withSound = !isOff(logo) && !!guard;
+    const calm = prefersReducedMotion();
+    const withSparkle = !isOff(launchOption('sparkle'));
+    const pads = container ? null : shieldPads();
+
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-label', 'Paradoxica');
+    canvas.style.cssText = (container ? 'position:absolute;inset:0;width:100%;height:100%;'
+      : 'position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:2147483647;')
+      + 'background:#000;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;'
+      + 'transition:opacity ' + FADE_OUT + 's';
+    const pen = canvas.getContext('2d');
+    const isLight = style === 'light';
+    const isFloor = Number(logo) === CHOSEN_SOUND;
+    const holdUntil = isLight ? LIGHT_ENDS : HOLD_UNTIL;
+    const image = new Image();
+
+    let pixels = null;            // [{ x, y, part, chance }] : the mark as single pixels
+    let markWidth = 0, markHeight = 0;
+    let tmLeft = 0, tmTop = 0;    // where the TM goes: after the X, level with the top of the capitals
+    let imageReady = false;
+    let lastFrameAt = null;
+    let waitedMs = 0;             // how long the black first frame has waited for the sound to start
+    let clockStart = null;        // when the animation's clock began
+    let leaving = false, gone = false;
+    let padWasPressed = pads ? pads.anyPressed() : false;    // a button held since launch is not a skip
+    let skipKey = null;
+    let soundContext = null, sound = null, soundEnd = 0;
+    let floorBuffer = null, floorFailed = false;    // the chosen sound, once it has been made
+    let soundStart = 0, soundLag = 0;       // when the sound begins on its own clock, and how late it is heard
+    let lastHeard = -1, stuckMs = 0, lastT = 0;
+    let outlines = null, sketch = null;     // for the chosen picture: the outlines, and a small canvas to draw them on
+    let hapticPart = -1;          // the last part whose landing was felt (style 'stars')
+
+    // ---- the picture ----
+
+    function resize() {
+      const width = container ? container.clientWidth : innerWidth;
+      const height = container ? container.clientHeight : innerHeight;
+      const smallest = container ? 1 : 2;
+      const scale = Math.max(smallest, Math.floor(Math.min(width / 220, height / (container ? 60 : 124))));
+      canvas.width = Math.ceil(width / scale);
+      canvas.height = Math.ceil(height / scale);
+      pen.imageSmoothingEnabled = false;
+      if (imageReady) findPixels();
+    }
+
+    /** Draw the vector mark small and keep every pixel that is more solid than not. */
+    function findPixels() {
+      markWidth = Math.min(180, Math.floor(canvas.width * 0.82));
+      markHeight = Math.max(8, Math.round(markWidth * SVG_HEIGHT / SVG_WIDTH));
+      const small = document.createElement('canvas');
+      small.width = markWidth;
+      small.height = markHeight;
+      const smallPen = small.getContext('2d');
+      smallPen.drawImage(image, 0, 0, markWidth, markHeight);
+      let data;
+      try {
+        data = smallPen.getImageData(0, 0, markWidth, markHeight).data;
+      } catch (error) {
+        pixels = null;            // an engine that will not let us read it: the mark is drawn whole instead
+        return;
+      }
+      const random = seededRandom(5);
+      pixels = [];
+      let wordRight = 0, wordTop = markHeight;
+      for (let y = 0; y < markHeight; y++) {
+        for (let x = 0; x < markWidth; x++) {
+          if (data[(y * markWidth + x) * 4 + 3] <= 100) continue;
+          const part = partAt(x / markWidth * SVG_WIDTH);
+          pixels.push({ x, y, part, chance: random() });
+          if (part === WORD_PART) {
+            wordRight = Math.max(wordRight, x);
+            wordTop = Math.min(wordTop, y);
+          }
+        }
+      }
+      tmLeft = wordRight + 1 + TM_GAP;
+      tmTop = wordTop;
+    }
+
+    function partAt(svgX) {
+      if (svgX < 525) return Math.max(0, Math.min(4, Math.floor((svgX - 8) / 100)));
+      return svgX < 600 ? CROSS_PART : WORD_PART;
+    }
+
+    function dot(x, y) {
+      pen.fillRect(Math.round((canvas.width - markWidth) / 2) + x, Math.round((canvas.height - markHeight) / 2) + y, 1, 1);
+    }
+
+    /** The approved look: each star pops on one pixel high and settles, then the ×, then the word dissolves in. */
+    function drawMark(t) {
+      const SETTLE = 0.07;
+      for (const { x, y, part, chance } of pixels) {
+        const appears = FIRST_STAR + (part < 5 ? STAR[part] : part === CROSS_PART ? CROSS : WORD + chance * WORD_DISSOLVE);
+        if (t < appears) continue;
+        dot(x, y - (part < WORD_PART && t < appears + SETTLE ? 1 : 0));
+      }
+    }
+
+    /** The option: stars fall, land with a hit stop and a puff of pixels; the × spins in; the word sweeps out. */
+    function drawStars(t) {
+      const FALL = 0.15, DROP = 26, HIT_STOP = 0.055, PUFF = 0.2, SPIN = 0.13, SWEEP = 0.22;
+      const floor = markHeight - 1;
+      const wordHit = t - FIRST_STAR - WORD;
+      const hop = wordHit >= 0 && wordHit < 0.07 ? -2 : wordHit >= 0.07 && wordHit < 0.12 ? -1 : 0;
+
+      for (const { x, y, part } of pixels) {
+        if (part < 5) {
+          const since = t - FIRST_STAR - STAR[part];
+          if (since < -FALL) continue;
+          if (since < 0) {
+            const fallen = 1 + since / FALL;
+            dot(x, y - Math.round(DROP * (1 - fallen * fallen)));       // falling, faster and faster
+          } else if (since < HIT_STOP) {
+            dot(x, Math.round(floor - (floor - y) * 0.68));              // frozen flat against the ground
+          } else {
+            dot(x, y + (since < HIT_STOP + 0.05 ? -1 : 0) + hop);        // springs up, then sits
+          }
+        } else if (part === CROSS_PART) {
+          const since = t - FIRST_STAR - CROSS;
+          if (since < -SPIN) continue;
+          const angle = since < 0 ? (since / SPIN) * Math.PI * 0.75 : 0;
+          const size = since < 0 ? 1 + since / SPIN * 0.6 : 1;
+          const centreX = 562 / SVG_WIDTH * markWidth - 0.5, centreY = markHeight * 0.57 - 0.5;
+          const dx = (x - centreX) * size, dy = (y - centreY) * size;
+          dot(angle ? Math.round(centreX + dx * Math.cos(angle) - dy * Math.sin(angle)) : x,
+              angle ? Math.round(centreY + dx * Math.sin(angle) + dy * Math.cos(angle)) : y);
+        } else {
+          const along = (x / markWidth * SVG_WIDTH - 600) / (SVG_WIDTH - 600);
+          const since = wordHit - along * SWEEP;
+          if (since >= 0) dot(x, y - (since < 0.05 ? 1 : 0));
+        }
+      }
+
+      for (let star = 0; star < 5; star++) {
+        const since = t - FIRST_STAR - STAR[star];
+        if (since < 0 || since > PUFF) continue;
+        const middle = Math.round((58 + star * 100) / SVG_WIDTH * markWidth);
+        const reach = Math.round(6 + 7 * since / PUFF);
+        const lift = Math.round(3 * Math.sin(Math.PI * since / PUFF));
+        dot(middle - reach, floor - lift);
+        dot(middle + reach, floor - lift);
+      }
+    }
+
+    /** The chosen picture. s: seconds into the sound. */
+    function drawLight(s) {
+      const filled = clamp01((s - FLOOR.WORD) / FILL_FOR);
+      if (filled < 1) drawOutlines(s);
+      if (filled > 0) {
+        const shade = Math.round(255 * filled);
+        pen.fillStyle = 'rgb(' + shade + ',' + shade + ',' + shade + ')';
+        for (const { x, y } of pixels) dot(x, y);
+        pen.fillStyle = '#fff';
+      }
+      const flare = (s - FLOOR.SPARKLE) / FLARE_FOR;
+      if (flare > 0 && flare < 1) drawFlare(Math.round(92 / 6 * Math.sin(Math.PI * flare)));
+      if (flare > 0.5) drawTm();
+      if (s > FLOOR.LEAVE) closeIris(clamp01((s - FLOOR.LEAVE) / IRIS_FOR));
+    }
+
+    /** Every outline is drawn at once by its own line of light, each starting on its own note. */
+    function drawOutlines(s) {
+      if (!outlines) outlines = readOutlines();
+      if (!sketch) sketch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const LONGEST = 640;                     // no outline is longer than this, in SVG units
+      if (sketch.canvas.width !== markWidth || sketch.canvas.height !== markHeight) {
+        sketch.canvas.width = markWidth;
+        sketch.canvas.height = markHeight;
+      }
+      sketch.setTransform(1, 0, 0, 1, 0, 0);
+      sketch.clearRect(0, 0, markWidth, markHeight);
+      const scale = markWidth / SVG_WIDTH;
+      sketch.setTransform(scale, 0, 0, scale, 0, (markHeight - SVG_HEIGHT * scale) / 2);
+      sketch.lineWidth = 5 * 180 / markWidth;
+      sketch.strokeStyle = '#fff';
+      outlines.forEach((outline, i) => {
+        const begins = i < CROSS_PART ? FLOOR.STAR[i] - 0.1 : i === CROSS_PART ? FLOOR.CROSS - 0.1
+          : mix(FLOOR.STAR[1], FLOOR.CROSS, (i - WORD_PART) / 7);
+        const drawn = clamp01((s - begins) / Math.max(0.45, FLOOR.WORD - begins));
+        if (!drawn) return;
+        sketch.setLineDash([LONGEST * easeInOut(drawn), LONGEST]);
+        sketch.stroke(outline);
+      });
+      const { data } = sketch.getImageData(0, 0, markWidth, markHeight);
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 100) dot((i >> 2) % markWidth, Math.floor((i >> 2) / markWidth));
+      }
+    }
+
+    /** A four-pointed sparkle where the TM will be. */
+    function drawFlare(reach) {
+      const x = tmLeft + 3, y = tmTop + 1;
+      for (let i = -reach; i <= reach; i++) {
+        dot(x + i, y);
+        dot(x, y + i);
+      }
+      if (reach < 4) return;
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dot(x + dx, y + dy);
+    }
+
+    /** A circle closes on the ×, waits a moment, and shuts. */
+    function closeIris(p) {
+      const WAITS_AT = 0.075;
+      const open = p < 0.55 ? mix(1, WAITS_AT, easeOut(p / 0.55)) : p < 0.78 ? WAITS_AT : WAITS_AT * (1 - clamp01((p - 0.78) / 0.2));
+      const scale = markWidth / SVG_WIDTH;
+      const middleX = Math.round((canvas.width - markWidth) / 2) + mix(540, 561, easeOut(clamp01(p / 0.5))) * scale;
+      const middleY = Math.round((canvas.height - markHeight) / 2) + markHeight / 2 + 0.6;
+      const reach = 680 * scale * open;
+      pen.fillStyle = '#000';
+      for (let y = 0; y < canvas.height; y++) {
+        const across = reach * reach - (y + 0.5 - middleY) ** 2;
+        const half = across > 0 ? Math.sqrt(across) : 0;
+        const from = half ? Math.round(middleX - half) : canvas.width;
+        const to = half ? Math.round(middleX + half) : canvas.width;
+        pen.fillRect(0, y, from, 1);
+        pen.fillRect(to, y, canvas.width - to, 1);
+      }
+      pen.fillStyle = '#fff';
+    }
+
+    /** For people who have asked for less motion: the whole mark simply comes up out of the black. */
+    function drawCalm(t) {
+      pen.globalAlpha = clamp01((t - FIRST_STAR) / 0.6);
+      for (const { x, y } of pixels) dot(x, y);
+      drawTm();
+      pen.globalAlpha = 1;
+    }
+
+    function drawTm() {
+      TM.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) if (row[x] === '#') dot(tmLeft + x, tmTop + y);
+      });
+    }
+
+    /** The mark dims, a four-pointed sparkle runs along the top of it, and all it has passed is bright again. */
+    function drawSparkle(t) {
+      const along = (t - SPARKLE_FROM) / SPARKLE_FOR;
+      if (along < 0 || along >= 1) return;
+      const ease = along * along * (3 - 2 * along);
+      const head = Math.round(-6 + (tmLeft + 10) * ease);
+
+      if (along > 0.08) {                      // the first frames only show the sparkle arriving
+        pen.fillStyle = DIMMED;
+        for (const { x, y } of pixels) if (x > head) dot(x, y);
+        pen.fillStyle = '#fff';
+      }
+
+      const reach = Math.round(7 * Math.sin(Math.PI * along));
+      for (let i = -reach; i <= reach; i++) {
+        dot(head + i, tmTop);
+        dot(head, tmTop + i);
+      }
+      if (reach >= 4) {                        // a solid heart, so that it reads as a star and not a plus
+        for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dot(head + x, tmTop + y);
+      }
+    }
+
+    function draw(t) {
+      pen.fillStyle = '#000';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.fillStyle = '#fff';
+      if (!pixels) {
+        pen.globalAlpha = clamp01(t);
+        pen.drawImage(image, Math.round((canvas.width - markWidth) / 2), Math.round((canvas.height - markHeight) / 2),
+          markWidth, markHeight);
+        pen.globalAlpha = 1;
+      } else if (calm) {
+        drawCalm(t);
+      } else if (isLight) {
+        drawLight(t - LEAD_IN);
+      } else if (style === 'stars') {
+        drawStars(t);
+        feelLandings(t);
+      } else {
+        drawMark(t);
+      }
+      if (!pixels || calm || isLight) return;             // calm: the TM has come up with the rest
+      if (withSparkle) drawSparkle(t);
+      if (t >= TM_AT) drawTm();
+    }
+
+    /** Style 'stars' lands on things, so it can be felt: a light tap for each star, a fuller one for the word. */
+    function feelLandings(t) {
+      const moments = [...STAR, CROSS, WORD];
+      while (hapticPart + 1 < moments.length && t >= FIRST_STAR + moments[hapticPart + 1]) {
+        hapticPart++;
+        if (hapticPart !== CROSS_PART && typeof window.HAPTIC === 'function') {
+          window.HAPTIC(hapticPart === WORD_PART ? 'medium' : 'light');
+        }
+      }
+    }
+
+    // ---- the sound ----
+
+    function openSound() {
+      if (!withSound) return;
+      guard.hold();
+      try {
+        soundContext = guard.createOwnContext();
+      } catch (error) {
+        soundContext = null;      // no more contexts to be had: the splash is silent, and nothing else changes
+      }
+      if (!soundContext || !isFloor) return;
+      PARADOXICA_FLOOR.render(soundContext.sampleRate).then((buffer) => { floorBuffer = buffer; }, () => { floorFailed = true; });
+    }
+
+    /** True when the animation may begin: sound is running, or there is no use waiting for it. */
+    function soundSettled() {
+      if (!soundContext || guard.isSilenced(soundContext)) return true;
+      if (soundContext.state === 'running') {
+        return !isFloor || !!floorBuffer || floorFailed || waitedMs > RENDER_WAIT_MS;
+      }
+      const native = !!launchOption('native') || location.protocol === 'file:';
+      return waitedMs > (native ? SOUND_WAIT_NATIVE_MS : SOUND_WAIT_WEB_MS);
+    }
+
+    /** Put the whole sound on the audio clock at once, so that it cannot drift from the picture. */
+    function scheduleSound(t, now) {
+      const begins = isLight ? LEAD_IN : FIRST_STAR;
+      const inTime = t < begins - 0.02;
+      if (sound || !soundContext || soundContext.state !== 'running' || !inTime) return;
+      if (isFloor && !floorBuffer) return;
+      const delay = Math.min(0.2, soundContext.outputLatency || soundContext.baseLatency || 0);
+      const lateness = clamp01((performance.now() - now) / 1000);     // this frame may be running behind its own time
+      const start = soundContext.currentTime + Math.max(0.01, begins - t - delay - lateness);
+      const level = soundContext.createGain();
+      level.gain.value = Math.pow(10, (lufs - CANDIDATE_LUFS) / 20);
+      level.connect(soundContext.destination);
+      if (isFloor) {
+        sound = PARADOXICA_FLOOR.play(soundContext, level, start, floorBuffer);
+        soundEnd = start + PARADOXICA_FLOOR.length;
+      } else {
+        sound = PARADOXICA_LOGO.play(soundContext, level, start, logo);
+        soundEnd = start + PARADOXICA_LOGO.length;
+      }
+      soundStart = start;
+      soundLag = delay;
+    }
+
+    /**
+     * The chosen splash is long enough for the picture and the sound to drift apart: a call comes in, the app goes to
+     * the background, the phone is busy. So the picture follows the sound. It never goes backwards, and if the sound
+     * stops for good while the splash is on screen, the picture goes on without it.
+     */
+    function followSound(t, now, frameMs) {
+      if (!isLight || !sound || !soundContext) return t;
+      const heard = soundContext.currentTime;
+      stuckMs = heard > lastHeard ? 0 : stuckMs + Math.min(LONGEST_FRAME_MS, frameMs);
+      lastHeard = heard;
+      if (stuckMs > LATE_SOUND_MS) return t;
+      const wanted = heard - soundStart - soundLag + LEAD_IN;
+      if (Math.abs(wanted - t) < DRIFT_LIMIT) return t;
+      const corrected = Math.max(lastT, wanted);
+      clockStart = now - corrected * 1000;
+      return corrected;
+    }
+
+    /** The logo sound stops, and the game's music comes in. */
+    function handOver() {
+      if (withSound) guard.release();
+      if (sound) sound.stop(SKIP_FADE);
+      if (!soundContext) return;
+      const closing = soundContext;
+      soundContext = null;
+      setTimeout(() => closing.close().catch(() => {}), SKIP_FADE * 1000 + 100);
+    }
+
+    /** On a phone that is busy loading, the audio clock can fall behind the picture. Let the sound finish. */
+    function handOverWhenSoundEnds(waitedMs = 0) {
+      const CHECK_MS = 20;
+      const isPlaying = sound && soundContext.state === 'running' && soundContext.currentTime < soundEnd;
+      if (isPlaying && waitedMs < LATE_SOUND_MS) setTimeout(handOverWhenSoundEnds, CHECK_MS, waitedMs + CHECK_MS);
+      else handOver();
+    }
+
+    // ---- running and leaving ----
+
+    function frame(now) {
+      if (gone) return;
+      requestAnimationFrame(frame);
+      if (pads) {
+        const pressed = pads.anyPressed();
+        if (pressed && !padWasPressed) leave();
+        padWasPressed = pressed;
+      }
+      const frameMs = lastFrameAt === null ? 0 : now - lastFrameAt;
+      waitedMs += Math.min(LONGEST_FRAME_MS, frameMs);
+      lastFrameAt = now;
+      if (clockStart === null) {
+        if (!soundSettled()) {
+          draw(0);
+          return;
+        }
+        clockStart = now;
+      }
+      const t = followSound((now - clockStart) / 1000, now, frameMs);
+      if (!leaving) {
+        scheduleSound(t, now);
+        // The guard lets the music in by itself after a while. This splash is long, so it says that it is still here.
+        if (isLight && withSound && Math.floor(t) > Math.floor(lastT)) guard.hold();
+      }
+      lastT = t;
+      draw(t);
+      if (t > holdUntil && !leaving) {
+        fadeAway();
+        handOverWhenSoundEnds();
+      }
+    }
+
+    /** Skipped: the sound gets out of the way at once. */
+    function leave() {
+      if (leaving) return;
+      fadeAway();
+      handOver();
+    }
+
+    function fadeAway() {
+      leaving = true;
+      canvas.style.opacity = '0';
+      setTimeout(finish, FADE_OUT * 1000 + 20);
+    }
+
+    function finish() {
+      gone = true;
+      canvas.remove();
+      removeEventListener('resize', resize);
+      if (pads) pads.lift();
+      if (onDone) onDone();
+      if (!container) dispatchEvent(new Event('paradoxica:done'));
+    }
+
+    /** Everything done to the splash stays with the splash; the game underneath must not act on it. */
+    function swallow(event) {
+      event.stopPropagation();
+      if (event.cancelable) event.preventDefault();
+    }
+
+    function onKeyDown(event) {
+      const isBrowserShortcut = event.metaKey || event.ctrlKey || event.altKey;
+      if (isBrowserShortcut) return;
+      if (gone && event.code !== skipKey) return;      // still swallow the skipping key's own repeats
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (gone) return;
+      skipKey = event.code;
+      leave();
+    }
+
+    function onKeyUp(event) {
+      if (event.code === skipKey) skipKey = null;
+      if (gone && skipKey === null) {
+        removeEventListener('keydown', onKeyDown, { capture: true });
+        removeEventListener('keyup', onKeyUp, { capture: true });
+      }
+    }
+
+    if (!container) {
+      canvas.addEventListener('pointerdown', (event) => { swallow(event); leave(); }, { passive: false });
+      for (const type of ['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
+        canvas.addEventListener(type, swallow, { passive: false });
+      }
+      addEventListener('keydown', onKeyDown, { capture: true });
+      addEventListener('keyup', onKeyUp, { capture: true });
+    }
+
+    openSound();
+    (container || document.body).appendChild(canvas);
+    resize();
+    addEventListener('resize', resize);
+
+    image.onload = () => {
+      if (gone) return;
+      imageReady = true;
+      findPixels();
+      requestAnimationFrame(frame);
+    };
+    image.onerror = leave;
+    setTimeout(() => { if (!imageReady) leave(); }, 2500);
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SVG);
+
+    return { skip: leave };
+  }
+
+  // ---- starting ------------------------------------------------------------------------------------
+
+  window.PARADOXICA = { splash: playSplash };
+  if (window.__PARADOXICA_MANUAL) return;      // the audition page plays it by hand
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+
+  function start() {
+    const askedStyle = launchOption('splash');
+    if (askedStyle !== undefined && isOff(askedStyle)) {
+      dispatchEvent(new Event('paradoxica:done'));
+      return;
+    }
+    // Asking for an older sound also brings its picture, and the other way round.
+    const askedLogo = launchOption('logo');
+    const older = (askedLogo !== undefined && Number(askedLogo) !== CHOSEN_SOUND) || ['mark', 'stars'].includes(askedStyle);
+    playSplash({
+      logo: askedLogo !== undefined ? askedLogo : older ? PARADOXICA_LOGO.defaultId : CHOSEN_SOUND,
+      style: askedStyle || (older ? 'mark' : 'light'),
+    });
+  }
+
+  if (document.body) start();
+  else addEventListener('DOMContentLoaded', start);
 })();
 </script>
 </body>
