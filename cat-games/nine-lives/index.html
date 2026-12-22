@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
-<script>/* PARADOXICA build stamp */window.__BUILD="polish/nine-his-word 8431962 2026-12-22";</script>
+<script>/* PARADOXICA build stamp */window.__BUILD="polish/nine-his-word bb110bd 2026-12-22";</script>
 <script>/* PARADOXICA audio guard v3: one place decides when any sound may be heard.
 
    It loads before the game, so every AudioContext the game ever makes passes through here, including ones made
@@ -4086,8 +4086,11 @@ function settleInput() {
 /** The page lost its keys and fingers (blur, hidden, controller gone): everything `which` was holding is let go. */
 function releaseHeld(which = () => true) {
   const now = performance.now();
-  for (const button of BUTTONS)
-    for (const source of [...queue.holders[button]]) if (which(source)) queueEdge(now, button, false, source);
+  for (const button of BUTTONS) {
+    const sources = new Set(queue.holders[button]);
+    for (const e of queue.edges) if (e.button === button) sources.add(e.source); // pressed a moment ago, and not yet taken
+    for (const source of sources) if (which(source)) queueHold(now, button, false, source);
+  }
 }
 
 /** What the cat's rules read, worked out from the queue once a step. */
@@ -24452,6 +24455,7 @@ function respawn() {
   cat.y = cat.safe.y;
   cat.vx = 0;
   cat.ground = true;
+  cat.on = null; // the moving platform he fell on must not take him along from here
   cat.cling = 0;
   cat.dropT = 0;
   if (L.race) {
@@ -25189,6 +25193,7 @@ function tryAgain() {
     vx: 0,
     vy: 0,
     ground: true,
+    on: null, // not the platform he was hurt on: it would take him along
     dash: 0,
     slam: false,
     pounce: 0,
@@ -39012,6 +39017,10 @@ addEventListener('pointerdown', e => {
   }
   pressPastDeath();
   updM(e);
+  if (padName) {
+    padNameDone();
+    return;
+  }
   mDown = true;
   downAt = { x: mx, y: my, t: e.timeStamp, sw: false };
   const r = hitUI();
@@ -39155,7 +39164,10 @@ cv.addEventListener('pointerleave', () => {
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function menuKey(e) {
   // arrows move the frame, Enter or Space presses, Escape goes back
-  if (padName) return true;
+  if (padName) {
+    padNameKey(e.code);
+    return true;
+  }
   if (
     phase === 'shrine' ||
     phase === 'intro' ||
@@ -39261,16 +39273,17 @@ const buzz = kind => {
   if (window.HAPTIC) window.HAPTIC(kind);
 };
 const PADT = { walk: 0.22, up: 0.5, down: 0.6, downOff: 0.4, full: 0.88, slowest: 0.32, aim: 150 }; // stick thresholds 0..1, px/s
-const padHand = { driving: false, down: false };
+const padHand = { driving: false, down: false, onButton: false };
 
 function padRelease() {
   // let go of everything the pad was holding
-  if (!padHand.driving) return;
-  padHand.driving = padHand.down = false;
+  if (!padHand.driving && !padHand.onButton) return;
+  padHand.driving = padHand.down = padHand.onButton = false;
   IN.tilt = 1;
   releaseHeld(source => source.startsWith('pad'));
 }
 const PAD_SPRINT = ['r2', 'l2'];
+const PAD_MOVES = ['south', 'east', 'west', 'r1'];
 function padPlay(now) {
   const x = PADX.x;
   const y = PADX.y;
@@ -39290,6 +39303,7 @@ function padPlay(now) {
   const driving = left || right || PADX.down('south') || y !== 0 || sprint;
   if (driving || padHand.driving) IN.tilt = !(left || right) || sprint ? 1 : Math.round(tilt * 100) / 100;
   padHand.driving = driving;
+  padHand.onButton = PAD_MOVES.some(b => PADX.down(b)); // let go behind a menu, nobody would hear of it
   padButton(now, 'south', 'jump');
   padButton(now, 'west', 'dash');
   padButton(now, 'r1', 'dash');
@@ -39445,29 +39459,50 @@ function padNameStart() {
   padName = { text: DES.name.slice(0, 12).split(''), at: 0 };
   sfx('click');
 }
-function padNameStep() {
-  const p = padName;
-  const turn = d => {
-    p.text[p.at] = LETTERS[mod(LETTERS.indexOf(p.text[p.at]) + d, LETTERS.length)];
-    sfx('click');
-  };
-  if (PADX.nav('up')) turn(1);
-  if (PADX.nav('down')) turn(-1);
-  if (PADX.nav('left')) p.at = Math.max(0, p.at - 1);
-  if (PADX.nav('right') && p.at < 11) {
+const nameHand = {
+  up: () => turnLetter(1),
+  down: () => turnLetter(-1),
+  left: () => (padName.at = Math.max(0, padName.at - 1)),
+  right() {
+    const p = padName;
+    if (p.at >= 11) return;
     p.at++;
     if (p.at >= p.text.length) p.text.push('A');
-  }
-  if (PADX.pressed('west') && p.text.length > 1) {
+  },
+  rub() {
+    const p = padName;
+    if (p.text.length < 2) return;
     p.text.splice(p.at, 1);
     p.at = Math.min(p.at, p.text.length - 1);
-  }
-  DES.name = p.text.join('').trim() || 'KITTY';
-  if (PADX.pressed('south') || PADX.pressed('start') || PADX.pressed('east')) {
-    padName = null;
-    if (p.text.join('').trim()) noteTypedName();
-    sfx('purr');
-  }
+  },
+};
+function turnLetter(d) {
+  const p = padName;
+  p.text[p.at] = LETTERS[mod(LETTERS.indexOf(p.text[p.at]) + d, LETTERS.length)];
+  sfx('click');
+}
+function nameChanged() {
+  DES.name = padName.text.join('').trim() || 'KITTY';
+}
+function padNameDone() {
+  const typed = padName.text.join('').trim();
+  padName = null;
+  if (typed) noteTypedName();
+  sfx('purr');
+}
+function padNameStep() {
+  for (const d of DIRS) if (PADX.nav(d)) nameHand[d]();
+  if (PADX.pressed('west')) nameHand.rub();
+  nameChanged();
+  if (PADX.pressed('south') || PADX.pressed('start') || PADX.pressed('east')) padNameDone();
+}
+/** He has put the controller down in the middle of the name: the keys write on, and a tap says that it is done. */
+const NAME_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Backspace: 'rub', Delete: 'rub' };
+function padNameKey(code) {
+  if (NAME_KEYS[code]) {
+    nameHand[NAME_KEYS[code]]();
+    nameChanged();
+  } else if (code === 'Enter' || code === 'Space' || code === 'Escape') padNameDone();
 }
 // ---- drawing ----
 const PAD_INK = { south: '#8fb4ff', east: '#ff7a8a', west: '#ff9fdc', north: '#6fe0a8' };
