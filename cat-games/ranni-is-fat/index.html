@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* PARADOXICA build stamp */window.__BUILD="main f3a6879 2026-12-22";</script>
+<script>/* PARADOXICA build stamp */window.__BUILD="main aca6890 2026-12-22";</script>
 <script>/* PARADOXICA audio guard v2: one place decides when any sound may be heard.
 
    It loads before the game, so every AudioContext the game ever makes passes through here, including ones made
@@ -1545,25 +1545,25 @@ Object.assign(PROPS,{
 
 // ================= THE LADDER (21 sizes, 20 snacks) =================
 const LAD=[
- {n:'START',k:'sf',sc:2,scene:'room',name:'START FAT',cap:'BIGGER THAN HER BOWL'},
- {n:'VERY',k:'sf',sc:2,scene:'room',name:'VERY FAT',cap:'BIGGER THAN A CUSHION',food:'fish',line:'More.'},
- {n:'ABS',k:'sf',sc:2,scene:'room',name:'ABSOLUTE UNIT',cap:'BIGGER THAN THE ARMCHAIR',food:'donut',line:'I need to eat.'},
- {n:'MEGA',k:'sf',sc:2,scene:'room',name:'MEGA',cap:'BIGGER THAN THE COUCH',food:'cake'},
- {n:'COLOSSAL',k:'sf',sc:2,scene:'room',name:'COLOSSAL',cap:'BIGGER THAN THE FRIDGE',food:'pizza',line:"I'm not stuck."},
- {n:'PLANETARY',k:'sf',sc:1,scene:'housex',name:'PLANETARY',cap:'BIGGER THAN THE ROOM',food:'burger',line:"I'm not fat. I'm load-bearing.",Z:2.2},
- {k:'g',R:96,scene:'house',name:'HOUSE-SIZED',cap:'BIGGER THAN THE HOUSE',food:'buffet',line:'Smaller than I remember.',Z:2.4},
- {k:'lg',a:8,scene:'street',name:'STREET-WIDE',cap:'BIGGER THAN THE STREET',food:'truck',line:'Move.',Z:2.6},
- {k:'g',R:90,scene:'town',name:'TOWN-SIZED',cap:'BIGGER THAN THE TOWN',food:'hotdog',Z:3},
- {k:'g',R:94,scene:'city',name:'METROPOLITAN',cap:'BIGGER THAN THE CITY',food:'chicken',line:'Still peckish.',Z:2.4},
- {k:'g',R:86,scene:'mountain',name:'MOUNTAINOUS',cap:'BIGGER THAN A MOUNTAIN',food:'icecream',line:'Comfy.',Z:2.6},
- {k:'lg',a:9,scene:'country',name:'NATIONAL',cap:'BIGGER THAN THE COUNTRY',food:'lasagna',line:'Mine now.',Z:3},
- {k:'g',R:86,scene:'continent',name:'CONTINENTAL',cap:'BIGGER THAN THE CONTINENT',food:'tuna',Z:3},
+ {n:'C0',k:'sf',sc:1,scene:'room',name:'START FAT',cap:'BIGGER THAN HER BOWL'},
+ {n:'C1',k:'sf',sc:1,scene:'room',name:'VERY FAT',cap:'BIGGER THAN A CUSHION',food:'fish',line:'More.'},
+ {n:'C2',k:'sf',sc:1,scene:'room',name:'ABSOLUTE UNIT',cap:'BIGGER THAN THE ARMCHAIR',food:'donut',line:'I need to eat.'},
+ {n:'C3',k:'sf',sc:1,scene:'room',name:'MEGA',cap:'BIGGER THAN THE COUCH',food:'cake'},
+ {n:'C4',k:'sf',sc:1,scene:'room',name:'COLOSSAL',cap:'BIGGER THAN THE FRIDGE',food:'pizza',line:"I'm not stuck."},
+ {n:'C5',k:'sf',sc:1,scene:'housex',name:'PLANETARY',cap:'BIGGER THAN THE ROOM',food:'burger',line:"I'm not fat. I'm load-bearing.",Z:2.2},
+ {n:'C6',k:'sf',sc:1,scene:'house',name:'HOUSE-SIZED',cap:'BIGGER THAN THE HOUSE',food:'buffet',line:'Smaller than I remember.',Z:2.4},
+ {n:'C7',k:'sf',sc:1,scene:'street',name:'STREET-WIDE',cap:'BIGGER THAN THE STREET',food:'truck',line:'Move.',Z:2.6},
+ {n:'C8',k:'sf',sc:1,scene:'town',name:'TOWN-SIZED',cap:'BIGGER THAN THE TOWN',food:'hotdog',Z:3},
+ {n:'C9',k:'sf',sc:1,scene:'city',name:'METROPOLITAN',cap:'BIGGER THAN THE CITY',food:'chicken',line:'Still peckish.',Z:2.4},
+ {n:'C10',k:'sf',sc:1,scene:'mountain',name:'MOUNTAINOUS',cap:'BIGGER THAN A MOUNTAIN',food:'icecream',line:'Comfy.',Z:2.6},
+ {n:'C11',k:'sf',sc:1,scene:'country',name:'NATIONAL',cap:'BIGGER THAN THE COUNTRY',food:'lasagna',line:'Mine now.',Z:3},
+ {n:'C12',k:'sf',sc:1,scene:'continent',name:'CONTINENTAL',cap:'BIGGER THAN THE CONTINENT',food:'tuna',Z:3},
  {k:'g',R:78,scene:'earth',name:'ACTUALLY PLANETARY',cap:'BIGGER THAN THE EARTH',food:'pie',line:'Round. Like me.',Z:2.6,big:1},
  {k:'g',R:80,scene:'moon',name:'LUNAR',cap:'SHE ATE THE MOON',food:'cheese',line:'Cheese. Obviously.',Z:1.7},
  {k:'g',R:74,scene:'jupiter',name:'GAS GIANT',cap:'BIGGER THAN JUPITER',food:'pudding',line:'Finally. Someone with stripes.',Z:2.4},
  {k:'g',R:78,scene:'saturn',name:'RINGED',cap:'BIGGER THAN SATURN',food:'ringdonut',line:"It's a collar now.",Z:1.6},
  {k:'g',R:82,scene:'sun',name:'STELLAR',cap:'BIGGER THAN THE SUN',food:'egg',line:'Too bright.',Z:2.2},
- {k:'lg',a:7,scene:'solar',name:'SOLAR',cap:'BIGGER THAN THE SOLAR SYSTEM',food:'comet',line:'They orbit me now.',Z:3},
+ {k:'g',R:76,scene:'solar',name:'SOLAR',cap:'BIGGER THAN THE SOLAR SYSTEM',food:'comet',line:'They orbit me now.',Z:3},
  {k:'g',R:74,scene:'galaxy',name:'GALACTIC',cap:'BIGGER THAN THE GALAXY',food:'galaxy',line:'Snack-sized.',Z:4,big:1},
  {k:'g',R:240,scene:'universe',name:'UNIVERSAL',cap:'BIGGER THAN THE UNIVERSE',food:'cookie',line:'Fine.',Z:3,big:1,cos:1}
 ];
@@ -1600,22 +1600,99 @@ function addP(o){if(PT.length>(COARSE?260:520))PT.shift();PT.push(Object.assign(
 // ================= RANNI SPRITES =================
 //@SPR0
 const V2=VARS.V2;const PUFF=[0,.8,1.35];
+// ================= THE CAT (sizes 0-12) =================
+// One sitting tabby, drawn at any scale s (px per unit; she is about 66 units tall) and any fatness q. q=0 is a normal
+// cat: a neck, a chest, straight striped forelegs. As q rises the same body swells until, at q=1, she is a disaster
+// with ears. Her head keeps its share of her height, so she reads as a cat at every size before she becomes a planet.
+// B0-B3 are the small ones in the dream bubble
+const CATS={B0:[.68,0],B1:[.68,.3],B2:[.7,.62],B3:[.7,1],C0:[1.2,0],C1:[1.32,.17],C2:[1.58,.28],C3:[2,.38],C4:[2.45,.48],C5:[2.6,.56],C6:[2.55,.63],C7:[2.3,.7],C8:[2.4,.76],C9:[2.45,.82],C10:[2.2,.88],C11:[2.2,.94],C12:[2.1,1]};
+// tabby head markings: the M, a line from each eye, cheek bars
+function patHead(hx,hy,s){return (px,py)=>{const x=(px-hx)/s,y=(py-hy)/s,a=Math.abs(x);
+  if(y<-2.6){if(Math.abs(x)<.55&&y<-3.4)return 1;const m=2.2+(-3-y)*.22;if(Math.abs(a-m)<.6)return 1;if(a>5&&a<6.1&&y<-3.4+(a-5))return 1}
+  if(a>7.2&&y>-1.4&&Math.abs(y-(-.2+(a-7.2)*.28))<.55)return 1;if(a>7&&y>1.6&&Math.abs(y-(3+(a-7)*.32))<.55)return 1;
+  if(a<1.5&&y>-2.6&&y<2.4)return 4;return 0}}
+function patFlank(cx,cy,rx,ry,s,seed){const P=4.3*s;return (px,py)=>{const nx=(px-cx)/rx,ny=(py-cy)/ry;if(Math.abs(nx)<.1)return 0;const az=Math.asin(clamp(nx,-1,1));
+  const d=(py-cy)+Math.cos(az*1.4)*ry*.34+Math.sin(px/s*.5+seed)*.35*s,ph=(d+400*P)/P,f=ph-Math.floor(ph),n=Math.floor(ph);const wd=.2+.2*Math.min(1,Math.abs(nx)*1.4);
+  if(f>=wd)return 0;return hsh(n,Math.floor(nx*4+9),seed)<.14?0:1}}
+function catHead(g,hx,hy,s,q,mood,st){const back=!!st.back,pf=st.puff||0,eM=earMood(mood),D=(x,y,w,h,m,p)=>{for(let j=0;j<Math.max(1,Math.round(h*s));j++)for(let i=0;i<Math.max(1,Math.round(w*s));i++)g.set(Math.round(hx-.5+x*s)+i,Math.round(hy-.5+y*s)+j,m,p)};
+  const jw=1+q*.32,U=(x,y,rx,ry,m,p,o)=>g.ell(hx+x*s,hy+y*s,rx*s,ry*s,m,p,o);
+  for(const sd of [-1,1]){const p=g.part({form:[hx+sd*6.5*s,hy-10*s,5*s,8*s],bands:true,ring:true});const tx=sd*(eM===1?14:eM===-1?8.2:9.4),ty=eM===1?-8.5:-17.5;
+    g.tri(hx+sd*9.9*s,hy-1.5*s,hx+sd*1.8*s,hy-7.4*s,hx+tx*s,hy+ty*s,M.FUR,p);
+    if(!back)g.tri(hx+sd*8.7*s,hy-4.6*s,hx+sd*4*s,hy-7.6*s,hx+lerp(tx,sd*6.3,.2)*s,hy+lerp(ty,-6,.2)*s,M.IEAR,p)}
+  const pH=g.part({form:[hx,hy+.6*s,11*jw*s,9.6*s],bands:true,ring:true,line:true,pat:back?(px,py)=>{const x=(px-hx)/s,y=(py-hy)/s;return Math.abs(Math.abs(x)-(2+y*.08))<.6||Math.abs(x)<.45&&y<2?1:0}:patHead(hx,hy,s)});
+  if(pf>0)spikes(g,hx,hy+1.5*s,10.5*jw*s,8.6*s,(3+3*pf)*s,11,M.FUR,pH,8,-Math.PI*1.08,Math.PI*.08);
+  U(0,0,9.9,8.6,M.FUR,pH);for(const sd of [-1,1])U(sd*(5.2+q*2.4),2.8+q*.8,5.4+q*1.9,5+q*1.5,M.FUR,pH);U(0,5,6.4+q*3,4.4+q*1.2,M.FUR,pH);
+  if(!back){
+    // muzzle, chin, nose
+    const pM=g.part({form:[hx,hy+5*s,5*s,3.6*s],noline:true});for(const sd of [-1,1])U(sd*2.2,4.9,3.1,2.4,M.WHITE,pM);U(0,7,2.9,1.9,M.WHITE,pM);
+    g.tri(hx-1.75*s,hy+2.2*s,hx+1.75*s,hy+2.2*s,hx,hy+4.2*s,M.NOSE,pM);D(-.5,3.6,1,.5,M.NOSED,pM);
+    // eyes: almond, olive, big round pupil; the lid sets the mood
+    const closed=st.blink||mood==='yawn',smug=mood==='content'||mood==='happy'||mood==='chew',wide=mood==='hiss'||mood==='gulp',lid=mood==='grumpy'?.05:mood==='side'?-.35:-.45;
+    for(const sd of [-1,1]){const ex=sd*4.9,ey=-.5;if(closed||smug){for(let i=-2.6;i<=2.6;i+=.5/s){const cur=(smug&&!closed?-1:1)*(1-(i/2.6)**2)*1.1;D(ex+i,ey+.4+cur,.5,.55,M.LID,pH)}continue}
+      U(ex,ey,3.3,wide?3.2:2.75,M.LID,pH);U(ex,ey+.1,2.75,wide?2.7:2.2,M.EYE,pH);const pd=mood==='side'?1:0;U(ex+pd,ey+.25,wide?1.35:1.75,wide?1.5:1.85,M.PUP,pH);
+      if(!wide){for(let j=Math.floor((ey-3.4)*s);j<(ey+lid)*s-.2;j++)for(let i=Math.floor((ex-3.6)*s);i<=(ex+3.6)*s;i++){const m=g.get(Math.floor(hx)+i,Math.floor(hy)+j);if(m===M.EYE||m===M.PUP||m===M.LID)g.set(hx+i,hy+j,M.FUR,pH)}D(ex-3,ey+lid-.35,6,.75,M.LID,pH)}
+      D(ex+pd-1.1,ey+(wide?-.8:lid+.45),.7,.7,M.SPARK,pH);if(q>.45&&!wide)D(ex-1.8,ey+3,3.6,.45,M.STRIPE,pH)}
+    // mouth
+    const open=mood==='gulp'||mood==='hiss'||mood==='yawn';if(open){const hiss=mood==='hiss';U(0,6.6,hiss?3.4:2.5,hiss?2.3:2.4,M.MAW,pH);U(0,7.8,1.7,1.1,M.TONGUE,pH);if(hiss)for(const sd of [-1,1])D(sd*2-.3,5,.7,1.4,M.SPARK,pH)}
+    else{D(-.3,4.2,.6,1.1,M.MOUTH,pH);for(const sd of [-1,1]){for(let i=0;i<2.4;i+=.5/s){const y=smug?5.4+Math.sin(i/2.4*Math.PI)*.8:mood==='grumpy'?5.3+i*.38:5.3+Math.sin(i/2.4*Math.PI)*.45;D(sd*i-(sd<0?.5:0),y,.5,.5,M.MOUTH,pH)}}
+      if(q>.72){U(1.5,7.2,1.1,1.6,M.TONGUE,pH)}}
+    // whiskers
+    for(const sd of [-1,1])for(const [y0,dy,l] of [[4,-1.3,9],[4.9,.1,10],[5.7,1.5,9]])for(let i=0;i<l*s;i++){const t=i/(l*s);g.dec.push([Math.round(hx-.5+sd*(4.6*s+i)),Math.round(hy-.5+(y0+dy*t+t*t*.9)*s),t>.8?'#a89c8c':'#e4dccf'])}
+  }
+  if(st.crown!==false){const pC=g.part({ring:true}),cy=-8.2,G=(x,y,w,h,c)=>{for(let j=0;j<Math.max(1,Math.round(h*s));j++)for(let i=0;i<Math.max(1,Math.round(w*s));i++)g.col(Math.round(hx-.5+x*s)+i,Math.round(hy-.5+y*s)+j,c,pC)};
+    for(const x of [-3.4,0,3.4]){for(let y=0;y<3.6;y+=.5/s){const w=.9+y*.62;G(x-w/2,cy-4.6+y,w,.6,'#ffd23a')}G(x-.4,cy-5.3,.9,.9,'#fff0a0')}G(-4.4,cy-1.6,8.9,1.7,'#ffd23a');G(-4.4,cy-.4,8.9,.6,'#c8881a');G(-.6,cy-1.3,1.2,1,'#ff3a5a');for(const x of [-3.2,2.4])G(x,cy-1.2,.8,.8,'#5ac8ff')}
+  return pH}
+function buildCat(s,q,st={}){const mood=st.mood||'deadpan',back=!!st.back,pf=st.puff||0,L=(a,b)=>lerp(a,b,q);
+  const bx=14.2+30*Math.pow(q,1.15),by=L(14,29),sx=L(9.4,31),sy=L(12,20),shy=L(-26,-31),hyU=L(-46.5,-52),hax=L(10.6,33),harx=L(6.4,14.5),hary=L(8.6,13.5),pad=pf*9;
+  const half=Math.max(bx,hax+harx)+14+pad,gw=Math.ceil(half*2*s)|1,gh=Math.ceil((72+q*7+pad)*s)+4,g=Grid(gw,gh),cx=Math.floor(gw/2)+.5,GY=gh-2,maxY=GY,X=u=>cx+u*s,Y=v=>GY+v*s,hx=cx,hy=Math.floor(Y(hyU))+.5;
+  const E=(x,y,rx,ry,m,o,only)=>{const f=[X(x),Y(y),rx*s,ry*s],p=g.part(Object.assign({form:f,ground:GY,bands:true},o));g.ell(...f,m,p,Object.assign({maxY},only));return p};
+  const tf=st.tail||0,tb=hax+harx*.55;
+  if(!back){const pT=g.part({ring:true,line:true,pat:patTailF(30,s)});fuzzTube(g,[[X(tb-4),Y(-4)],[X(tb+3),Y(-2.4)],[X(tb+7.5),Y(-3.6)],[X(tb+9.6),Y(-8.5)],[X(tb+9+tf*.9),Y(-13.5)],[X(tb+6.8+tf*2.4),Y(-17+Math.abs(tf)*.6)]],(2.3+q)*s,(1.9+q*.7)*s,M.FUR,pT,{maxY},5,pf)}
+  // hindquarters, then the chest and shoulders in front of them
+  const bf=[X(0),Y(-by+.6),bx*s,by*s],rolls=q>.3?[[-.5,.1,.42,.3],[.5,.1,.42,.3],[-.62,-.35,.36,.26],[.62,-.35,.36,.26]].slice(0,q>.55?4:2).map(r=>[bf[0]+r[0]*bf[2],bf[1]+r[1]*bf[3],r[2]*bf[2],r[3]*bf[3]]):[];
+  const pB=g.part({form:bf,ground:GY,bands:true,rolls:back?[]:rolls,pat:patFlank(...bf,s,3)});if(pf>0)spikes(g,...bf,(5+7*pf)*s,17,M.FUR,pB,7);g.ell(...bf,M.FUR,pB,{maxY});
+  {const f=[X(0),Y(shy),sx*s,sy*s],p=g.part({form:f,bands:true,ring:q<.5,pat:patFlank(...f,s,8)});g.ell(...f,M.FUR,p,{maxY});g.ell(X(0),Y(lerp(shy,hyU,.55)),L(7.4,18)*s,9*s,M.FUR,p,{maxY})}
+  for(const sd of [-1,1]){const f=[X(sd*hax),Y(-hary+.6),harx*s,hary*s];const p=g.part({form:f,ground:GY,bands:true,ring:true,line:true,pat:patHaunch(...f,s*1.25,sd,20+sd)});g.ell(...f,M.FUR,p,{maxY})}
+  for(const sd of [-1,1])E(sd*(hax+harx*.18),-1.7,4.9+q,2+q*.5,M.PAW,{ring:true,line:true});
+  if(!back){const lx=L(4.1,9),leg=()=>{for(const sd of [-1,1]){const p=g.part({ring:true,line:true,form:[X(sd*lx),Y(-13),3.2*s,14*s],bands:true,pat:patRings(Y(-20),Y(-4),s*1.15,sd>0?1.4:0)});g.tube([[X(sd*lx*1.05),Y(-24)],[X(sd*lx),Y(-3)]],(3.3+q*1.6)*s,(2.7+q*1.6)*s,M.FUR,p,{maxY})}};
+    const belly=()=>E(0,-L(10,21),L(4.6,27),L(8,20.5),M.BUFF,{ring:q>.3,noline:q<=.3,rolls:q>.45?[[X(0),Y(-L(8,14)),L(4,21)*s,L(5,10)*s]]:undefined});
+    if(q>.2){leg();belly()}else{belly();leg()}
+    for(const sd of [-1,1]){const px=sd*(q>.2?L(4.1,8):lx),f=[X(px),Y(-2),(3.8+q*1.1)*s,(2.2+q*.5)*s],p=g.part({form:f,ground:GY,bands:true,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY});if(s>1.1)for(const t of [-1.1,1.1])for(let j=0;j<Math.round(1.3*s);j++)g.set(X(px+t),Y(-1.9)+j,M.STRIPE,p)}
+    // pale chest, and the chins
+    {const f=[X(0),Y(hyU+13),L(4.6,10)*s,L(5.4,5)*s],p=g.part({form:f,noline:true,bands:true});for(let y=Math.floor(f[1]-f[3]);y<f[1]+f[3];y++)for(let x=Math.floor(f[0]-f[2]);x<=f[0]+f[2];x++){const d=((x+.5-f[0])/f[2])**2+((y+.5-f[1])/f[3])**2+(hsh(x,y>>1,4)-.5)*.35;if(d<1&&g.get(x,y))g.set(x,y,M.WHITE,p)}}
+    if(q>.42)E(0,hyU+10.2,L(6,15),L(3,5),M.FUR,{ring:true,line:true});if(q>.72)E(0,hyU+13.6,L(6,18),4.6,M.FUR,{ring:true,line:true});if(q>.42)E(0,hyU+9.4,L(3,6.4),3,M.WHITE,{noline:true})}
+  else{const pT=g.part({ring:true,line:true,pat:patTailF(30,s)});fuzzTube(g,[[X(2),Y(-6)],[X(-5),Y(-2.8)],[X(-13),Y(-2.6)],[X(-19),Y(-4.4)],[X(-21.5+tf*1.5),Y(-9)]],(2.3+q)*s,(1.9+q*.7)*s,M.FUR,pT,{maxY},6,pf)}
+  catHead(g,hx,hy,s,q,mood,st);for(let i=GY*gw;i<g.m.length;i++)g.m[i]=0;
+  return {img:render(g,V2.st),ax:Math.floor(cx),ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)}}
+// asleep: a loaf on its side, chin on her paws
+function buildSleeper(s,q,st={}){const gw=Math.ceil(104*s),gh=Math.ceil(46*s),g=Grid(gw,gh),cx=46*s,GY=gh-2,maxY=GY,X=u=>cx+u*s,Y=v=>GY+v*s,tw=st.tail||0;
+  const pT=g.part({ring:true,line:true,pat:patTailF(34,s)});g.tube([[X(-24),Y(-6)],[X(-32),Y(-2.6)],[X(-24),Y(-2)],[X(-10),Y(-2)],[X(-1),Y(-2.2-Math.max(0,tw)*1.2)]],2.5*s,2*s,M.FUR,pT,{maxY});
+  const bf=[X(-6),Y(-12.5),27*s,14*s],pB=g.part({form:bf,ground:GY,bands:true,ring:true,pat:(px,py)=>{const u=(px-bf[0])/s,v=(py-bf[1])/bf[3];if(v>.55)return 0;const P=5.2,ph=(u+v*v*3+Math.sin(v*4)*.8+400*P)/P,f=ph-Math.floor(ph);return f<.36-.14*Math.max(0,v)?(hsh(Math.floor(ph),Math.floor(v*3+5),6)<.12?0:1):0}});
+  g.ell(...bf,M.FUR,pB,{maxY});g.ell(X(8),Y(-11),16*s,11.5*s,M.FUR,pB,{maxY});
+  const hf=[X(-20),Y(-9),12.5*s,11*s],pH=g.part({form:hf,ground:GY,bands:true,ring:true,line:true,pat:patHaunch(...hf,s*1.3,-1,4)});g.ell(...hf,M.FUR,pH,{maxY});
+  {const f=[X(-13),Y(-2),5.5*s,2.2*s],p=g.part({form:f,ground:GY,bands:true,ring:true,line:true});g.ell(...f,M.PAW,p,{maxY})}
+  {const p=g.part({ring:true,line:true,pat:patTailF(34,s)});g.tube([[X(-31),Y(-3)],[X(-24),Y(-2)],[X(-16),Y(-1.8-Math.max(0,tw))]],2.4*s,2*s,M.FUR,p,{maxY})}
+  for(const [x,y] of [[31,-2.6],[36,-2]]){const p=g.part({ring:true,line:true,bands:true,form:[X(x-4),Y(y),10*s,2.6*s],pat:(px)=>{const f=((px/s)%4.4)/4.4;return f<.3?1:0}});g.tube([[X(x-14),Y(y)],[X(x),Y(y)]],2.7*s,2.3*s,M.FUR,p,{maxY});const pp=g.part({ring:true,line:true,bands:true,form:[X(x+1.5),Y(y),3*s,2.4*s]});g.ell(X(x+1.5),Y(y),3*s,2.4*s,M.PAW,pp,{maxY})}
+  const hx=Math.floor(X(23))+.5,hy=Math.floor(Y(-12))+.5;catHead(g,hx,hy,s,q,'content',{blink:true,crown:false});
+  return {img:render(g,V2.st),ax:Math.floor(cx),ay:GY,w:gw,h:gh,hx:Math.floor(hx),hy:Math.floor(hy)}}
+
 // While a sprite is being built in the worker, a tail flick or a blink stands in with the same pose, tail down, eyes open.
 function sfSprite(n,o){const key=['SF',n,o.br?1:0,o.blink?1:0,o.tail||0,o.mood||'deadpan',o.back?1:0,o.puff||0].join('|');
   if(ART.w&&!sprCache.has(key)){artWant('SF',[n,artO(o,'deadpan')],0);const alt=sprCache.get(['SF',n,0,0,0,o.mood||'deadpan',o.back?1:0,o.puff||0].join('|'))||(!o.back&&!o.puff&&sprCache.get(['SF',n,0,0,0,'deadpan',0,0].join('|')));if(alt)return alt}
   return spr(key,()=>{const st={br:o.br?1:0,blink:o.blink,tail:o.tail,crown:true,mood:o.mood,back:o.back,puff:PUFF[o.puff||0]};
+    if(CATS[n])return buildCat(CATS[n][0],CATS[n][1],st);
     return (n==='START'||n==='VERY'||n==='ABS')?buildFront(V2,Object.assign({F:{START:0,VERY:1,ABS:2}[n]},st)):buildSuper(V2,n,st)})}
 function gBody(R,o){const cut=R>200?300:0,key=['GB',R,o.back?1:0,o.puff||0,o.cos?1:0].join('|');
   return spr(key,()=>{if(o.cos){const b=spr(['GB',R,o.back?1:0,o.puff||0,0].join('|'),()=>buildSuper(V2,giantP(R),{noHead:true,back:o.back,puff:PUFF[o.puff||0],cutH:cut}));return cosmicize(b)}
     return buildSuper(V2,giantP(R),{noHead:true,back:o.back,puff:PUFF[o.puff||0],cutH:cut})})}
 function gHead(o){const key=['GH',o.mood||'deadpan',o.blink?1:0,o.back?1:0,o.puff||0].join('|');
   if(ART.w&&o.blink&&!sprCache.has(key)){artWant('GH',[artO(o,'deadpan')],0);const alt=sprCache.get(['GH',o.mood||'deadpan',0,o.back?1:0,o.puff||0].join('|'));if(alt)return alt}
-  return spr(key,()=>buildHeadSpr(V2,{mood:o.mood,blink:o.blink,back:o.back,puff:PUFF[o.puff||0],crown:true}))}
+  return spr(key,()=>{const g=Grid(81,70);catHead(g,40.5,42.5,1.05,1,o.mood||'deadpan',{blink:o.blink,back:o.back,puff:PUFF[o.puff||0]*.8});return {img:render(g,V2.st),ax:40,ay:42,hx:40,hy:42}})}
 function lgSprite(a,o){const key=['LG',a,o.br?1:0,o.blink?1:0,o.tail||0,o.mood||'side',o.back?1:0,o.puff||0].join('|');
   if(ART.w&&!sprCache.has(key)){artWant('LG',[a,artO(o,'side')],0);const alt=sprCache.get(['LG',a,0,0,0,o.mood||'side',o.back?1:0,o.puff||0].join('|'))||(!o.back&&!o.puff&&sprCache.get(['LG',a,0,0,0,'side',0,0].join('|')));if(alt)return alt}
   return spr(key,()=>buildLounge(V2,a,{br:o.br?1:0,blink:o.blink,tail:o.tail,crown:true,mood:o.mood,back:o.back,puff:PUFF[o.puff||0]}))}
 function flopSpr(o){const key=['FL',o.br?1:0,o.tail||0].join('|');if(ART.w&&o.tail&&!sprCache.has(key)){artWant('FL',[{tail:o.tail}],0);const alt=sprCache.get('FL|0|0');if(alt)return alt}
-  return spr(key,()=>buildBigFlop(V2,1.25,{br:o.br?1:0,tail:o.tail}))}
+  return spr(key,()=>buildSleeper(1.15,0,{tail:o.tail}))}
 //@SPR1
 // ================= SPRITE WORKER =================
 // Building one of Ranni's sprites takes 5 to 60 ms, which is several frames. So they are built in a worker, ahead of
@@ -1650,11 +1727,12 @@ function artWarmDiet(i){if(!ART.w||i<1||i>LAST)return;const L=LAD[i];if(L.k==='g
   artWant(K,[id,{blink:false,tail:0,mood:'grumpy',back:true,puff:0}],4)}
 // at load: the sleeping scene, the first sizes, and every giant head
 artWant('FL',[{tail:1}],0);artWant('FL',[{tail:-1}],0);artWarmStep(0,1);artWarmStep(1,1);
-for(const [n,mood] of [['START','deadpan'],['VERY','deadpan'],['ABS','deadpan'],['MEGA','content']])artWant('SF',[n,{blink:false,tail:0,mood,back:false,puff:0}],0);
+for(const [n,mood] of [['C0','deadpan'],['B1','deadpan'],['B2','deadpan'],['B3','content']])artWant('SF',[n,{blink:false,tail:0,mood,back:false,puff:0}],0);
 for(const [mood,blink,back,puff] of [['deadpan',0,0,0],['deadpan',1,0,0],['content',0,0,0],['gulp',0,0,0],['chew',0,0,0],['grumpy',0,0,0],['grumpy',0,1,0],['hiss',0,0,1],['hiss',0,0,2]])artWant('GH',[{blink:!!blink,tail:0,mood,back:!!back,puff}],3);
 // geometry of the step's body in screen px at s=1: half width, dome radii, dome centre above the ground, display width
 function geo(i){const L=LAD[i];if(L.k==='lg'){const s=lgSprite(L.a,{});return {rx:s.img.width*.5,ry:s.img.height*.5,cyo:s.img.height*.5,w:s.img.width,h:s.img.height,hs:1}}
   if(L.k==='g'){const f=L.R/96;return {rx:L.R,ry:91*f,cyo:93*f,w:L.R*2,h:(93+91)*f,hs:1}}
+  if(CATS[L.n]){const [s,q]=CATS[L.n],w=(14.2+30*Math.pow(q,1.15))*s,h=(66+6*q)*s;return {rx:Math.max(w,(10.6+22.4*q+6.4+8*q)*s),ry:h*.5,cyo:h*.5,w:w*2.2,h,hs:s*1.05}}
   if(SUPER[L.n]){const d=SUPER[L.n].dome,k=L.sc;return {rx:d[2]*k,ry:d[3]*k,cyo:-d[1]*k,w:d[2]*2*k*1.08,h:(d[3]-d[1])*k,hs:k}}
   const s=sfSprite(L.n,{}),k=L.sc;return {rx:s.img.width*k*.44,ry:s.img.height*k*.44,cyo:s.img.height*k*.46,w:s.img.width*k,h:s.img.height*k,hs:k}}
 function anchor(i){const L=LAD[i],sc=SCN[L.scene];if(L.scene==='universe'){const b=gBody(240,{cos:1});return [240,40+(b.ay-b.hy)]}
@@ -1689,9 +1767,9 @@ function drawRanni(){const L=LAD[RN.step],id=idle(),g=geo(RN.step);
 function drawCollar(hx,hy,front){let cx=hx,cy=hy+10,k=1;if(RN.step===16){const e=eOut(clamp((T-W.t0-.3)/1,0,1));cx=lerp(392,hx,e);cy=lerp(120,hy+10,e);k=lerp(1.2,1,e)}
   const rx=40*k,ry=9*k;for(let i=0;i<140;i++){const a=i/140*Math.PI*2,sn=Math.sin(a);if((sn>0)!==!!front)continue;for(let b=0;b<3;b++){const r=1-b*.08;C.fillStyle=['#e8d6a0','#cfb880','#b89a68'][b];C.fillRect(RD(cx+Math.cos(a)*rx*r),RD(cy+sn*ry*r),1,1)}}}
 const REAL={flop:[250,186],sit:[244,188]};
-function drawRealRanni(){const id=idleState(T,.3);if(RN.pose==='flop'){const s=flopSpr({br:0,tail:id.tail}),b=1+BREATH/s.img.height*id.brc,[cx,cy]=REAL.flop,ax=cx-(s.img.width/2-s.ax)*2;C.save();C.globalAlpha=.3;pxEll(C,cx,cy+1,s.img.width*.9,3,'#05030a');C.restore();
-    drawSB(s,ax,cy,2,b);RN.hx=ax+(s.hx-s.ax)*2;RN.hy=cy+(s.hy-s.ay)*2*b;RN.hs=2}
-  else{const [cx,cy]=REAL.sit,sp=sfSprite('START',{br:0,blink:RN.mood==='deadpan'&&id.blink,tail:id.tail,mood:RN.mood}),b=1+BREATH/sp.img.height*id.brc;drawSB(sp,cx,cy,2,b);RN.hx=cx+(sp.hx-sp.ax)*2;RN.hy=cy+(sp.hy-sp.ay)*2*b;RN.hs=2}}
+function drawRealRanni(){const id=idleState(T,.3);if(RN.pose==='flop'){const s=flopSpr({br:0,tail:id.tail}),b=1+BREATH/s.img.height*id.brc,[cx,cy]=REAL.flop,ax=cx-(s.img.width/2-s.ax);C.save();C.globalAlpha=.3;pxEll(C,cx,cy+1,s.img.width*.48,3,'#05030a');C.restore();
+    drawSB(s,ax,cy,1,b);RN.hx=ax+(s.hx-s.ax);RN.hy=cy+(s.hy-s.ay)*b;RN.hs=1.2}
+  else{const [cx,cy]=REAL.sit,sp=sfSprite('C0',{br:0,blink:RN.mood==='deadpan'&&id.blink,tail:id.tail,mood:RN.mood}),b=1+BREATH/sp.img.height*id.brc;drawSB(sp,cx,cy,1,b);RN.hx=cx+(sp.hx-sp.ax);RN.hy=cy+(sp.hy-sp.ay)*b;RN.hs=1.2}}
 
 // ================= SEQUENCES (generators; yield = seconds to wait) =================
 let SEQ=null,SEQw=0;
@@ -1884,7 +1962,7 @@ function drawReal(){ZZ=1;SCN.real.bg();drawRealRanni();
     for(const [f,r] of [[.3,3],[.55,4.5],[.78,6]]){const x=lerp(RN.hx,DB.x-10,f),y=lerp(RN.hy-6,DB.y+DB.ry,f);pxEll(C,x,y,r+1,r+1,'#0b0614');pxEll(C,x,y,r,r,'#f4f0e8')}
     cloudBubble(DB.x,DB.y,DB.rx*pop,DB.ry*pop,'#f6eefc');
     if(ST.thumb){const rx=DB.rx*pop-1,ry=DB.ry*pop*1.25-1,w=rx*2.3,h=w*LH/LW;inCloud(ST.thumb,DB.x,DB.y,rx,DB.ry*pop-1,DB.x-w/2,DB.y-h/2+ry*.12,w,h)}
-    else{const seq=['START','VERY','ABS','MEGA'],ph=(T*.7)%5,k=Math.min(3,Math.floor(ph)),sp=sfSprite(seq[k],{mood:k>=3?'content':'deadpan'});pxEll(C,DB.x,DB.y+20,sp.img.width*.45,2,'#e0d4ee');drawS(C,sp,DB.x,DB.y+20,1)}
+    else{const seq=['B0','B1','B2','B3'],ph=(T*.7)%5,k=Math.min(3,Math.floor(ph)),sp=sfSprite(seq[k],{mood:k>=3?'content':'deadpan'});pxEll(C,DB.x,DB.y+20,sp.img.width*.45,2,'#e0d4ee');drawS(C,sp,DB.x,DB.y+20,1)}
     C.restore()}}
   if(ST.phase==='wake')drawSay()}
 // every frame is drawn at 480x270 (logical pixels) and scaled up once with nearest-neighbour: identical pixels, far less fill
@@ -1947,7 +2025,7 @@ function govern(dms){if(dms>250||document.hidden)return;govT+=dms;if(govT<0)retu
   if(KCAP<S&&govTries<1){govGood=good?govGood+1:0;if(govGood>=60){govTries++;govDrop(S)}}}
 function frame(ms){const raw=ms-last,dt=Math.min(.05,raw/1000||0);last=ms;if(!window.__DMfrozen){govern(raw);update(dt)}draw();requestAnimationFrame(frame)}
 // pre-build the first sizes so the first click is instant
-['START','VERY','ABS','MEGA'].forEach(n=>sfSprite(n,{}));flopSpr({});
+['B0','B1','B2','B3'].forEach(n=>sfSprite(n,{}));flopSpr({});
 toSleep(true);requestAnimationFrame(frame);
 
 // ================= TEST HOOKS =================
